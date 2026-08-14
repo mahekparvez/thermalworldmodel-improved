@@ -1,0 +1,7 @@
+{
+ "fanuc_overhead_W": 823.5445577295575,
+ "joints_total_W": 176.4554422704425,
+ "anchor_W": 1000.0,
+ "duty": "carton_pick_place @ 10 kg",
+ "note": "overhead = datasheet 1 kW average minus modeled joint electrical on the reference duty; clamped to [50, 900] W. Per-joint loss physics is anchored to datasheet quantities only."
+}

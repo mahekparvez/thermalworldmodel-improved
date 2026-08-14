@@ -1,217 +1,106 @@
-# Physics-Grounded Motor Thermal World Model
+# Robot Joint Failure World Model
 
-A lumped-parameter thermal network for a permanent-magnet synchronous motor, in
-which every parameter traces to a published source, the learned model is trained
-against multi-step rollouts rather than single steps, and the result is validated
-against **real test-bench measurements** — not against the simulator that
-generated its own training data.
+A world model that predicts, **per joint / per actuator**, how electricity
+becomes heat and how heat plus load becomes failure — for two robots at
+opposite ends of the spectrum:
 
-> **Status: complete.** All three gates pass. Both models validated on 14
-> profiles never seen during fitting or training: **fitted LPTN 3.19 K MAE,
-> learned TNN 3.11 K MAE**, free-running over a full hour.
-> See **[REPORT.md](REPORT.md)** for the side-by-side and the limitations.
+- **SO-101** (TheRobotStudio / LeRobot open-source arm, 6× Feetech STS3215 servos)
+- **FANUC M-10iD/12** (12 kg industrial 6-axis, RV + wrist precision reducers)
 
----
+across three factory actions — **carrying cartons**, **belt-to-belt
+transfer**, **heavy palletizing** — with payload, ambient, robot, action and
+**elapsed time as user-slidable inputs** in an interactive console
+(`web/index.html`).
 
-## The pipeline
+> Every joint is modeled as: motor winding + case thermal nodes, gearbox,
+> bearings, winding insulation, (brushes on the servo, encoder on the
+> industrial), with competing-risk damage and measured failure scatter.
+> A joint **dies** when damage reaches 100% for any mode — gearbox
+> backlash/seizure first in almost every scenario, exactly as field
+> experience says it should be.
 
-```mermaid
-flowchart TD
-    A["<b>Published property values</b><br/>Conductivity, density, heat capacity"]
-    B["<b>Randomized simulator</b><br/>Sample params per episode"]
-    C["<b>Trajectory dataset</b><br/>Split: train, val, test"]
-    D["<b>Rollout training loop</b><br/>Predict N steps, not one"]
-    E["<b>Error correction</b><br/>Drift penalty, early stopping"]
-    F["Three validation gates"]
-    G["<b>Analytical check</b><br/>Match known solutions"]
-    H["<b>Physics check</b><br/>Energy must balance"]
-    I["<b>Held-out check</b><br/>Unseen parameter ranges"]
+## The honest data position
 
-    A --> B --> C --> D --> E
-    E -->|"&#8635; repeat"| D
-    E --> F
-    F --> G
-    F --> H
-    F --> I
+There is **no public dataset** of these robots' joints being metered and run
+to death — FANUC's fleet data is proprietary and nobody destroys $40k robots
+for open data. Anything claiming otherwise is synthetic. So this model
+chains the three strongest public anchors that DO exist, and states the gap:
 
-    classDef source fill:#fbece7,stroke:#d9a08c,color:#8c3a1e
-    classDef learn  fill:#eceaff,stroke:#a9a0e0,color:#33308c
-    classDef gate   fill:#efece6,stroke:#c3bdae,color:#3d3a33
-    classDef check  fill:#dff0e6,stroke:#8fc4a6,color:#1e6b45
-    class A,B source
-    class C,D,E learn
-    class F gate
-    class G,H,I check
-```
-
-### One gap in that diagram, stated plainly
-
-The third gate as drawn — *held-out check, unseen parameter ranges* — is still
-**synthetic**. Holding out parameter ranges tests generalisation across the
-simulator's own assumptions; it does not test whether those assumptions describe
-a real motor. On its own it leaves the project circular in exactly the way this
-rebuild exists to fix.
-
-So the third gate is widened to a **Reality gate** against measured hardware,
-with the held-out-parameter check retained as a fourth, weaker test:
-
-```mermaid
-flowchart LR
-    F["Validation gates"]
-    G["<b>Analytical</b><br/>Closed-form first-order<br/>response, &Delta;T = PR(1-e<sup>-t/RC</sup>)"]
-    H["<b>Physics</b><br/>Energy balance,<br/>2nd law, boundedness"]
-    I["<b>Held-out params</b><br/>Unseen ranges<br/><i>(synthetic)</i>"]
-    J["<b>Reality</b><br/>Held-out Paderborn<br/>profile IDs <i>(measured)</i>"]
-
-    F --> G
-    F --> H
-    F --> I
-    F --> J
-
-    classDef gate  fill:#efece6,stroke:#c3bdae,color:#3d3a33
-    classDef check fill:#dff0e6,stroke:#8fc4a6,color:#1e6b45
-    classDef real  fill:#e2edfb,stroke:#8bb0dd,color:#1c4a7a
-    class F gate
-    class G,H,I check
-    class J real
-```
-
-Only the blue gate can falsify the physics. The other three can only confirm
-that the code is self-consistent.
-
----
-
-## Why this repo exists
-
-A thermal model is circular when a hand-written RC network generates synthetic
-data and a neural network is then trained to reproduce that same network's
-output. The result predicts the model, not the motor. Every metric looks
-excellent and none of them mean anything, because the only thing being measured
-is whether one piece of code can imitate another.
-
-Breaking the circle needs three things, and all three are load-bearing:
-
-| | What it fixes |
-|---|---|
-| **Sourced parameters** | Values come from material tables and geometry, not from what made the fit look good |
-| **Multi-step rollout training** | Single-step loss is trivially easy and hides drift, which is the failure mode that matters |
-| **Validation on measured data** | The only test that can prove the physics wrong rather than confirm the code agrees with itself |
-
----
-
-## Build order
-
-Each step is reviewed before the next begins.
-
-| # | Step | Output | State |
-|---|---|---|---|
-| 1 | Physics derivation | `docs/PHYSICS.md` | **done** |
-| 2 | Sourced parameters | `params/thermal_params.yaml`, `src/params.py` | **done** |
-| 3 | LPTN simulator + analytical & physics gates | `src/lptn.py`, `tests/test_gates.py` | **done** |
-| 4 | Data pipeline, profile-level split | `src/data.py`, `params/data_split.json` | **done** |
-| 5 | Rollout training with drift penalty | `src/tnn.py`, `src/train.py` | **done** |
-| 6 | Paderborn fitting + held-out validation | `src/identify.py` | **done** |
-| 7 | Honest reporting | [`REPORT.md`](REPORT.md) | **done** |
-
-Step 4 became a data pipeline rather than a synthetic generator. Training a
-network on rollouts of my own RC model would have rebuilt the circle this repo
-exists to remove; the TNN is trained on the measured data instead.
-
-Deliberately not written first: the training loop. A learned model on top of an
-unsourced simulator inherits every error in it and adds its own.
-
----
-
-## Model structure
-
-Four capacitive nodes; coolant and ambient are **boundary conditions, not
-nodes**:
-
-```
-                  ambient (BC)
-                       |
-                    [housing] ---- coolant (BC)
-                       |
-                 [stator yoke]
-                       |
-              [stator winding]
-                       :
-                   air gap  <-- thermal bottleneck
-                       :
-            [permanent magnet / rotor]
-```
-
-Losses inject at the nodes that physically generate them: copper loss into the
-winding, iron loss into the yoke, magnet eddy loss into the rotor, friction and
-windage into the housing and bearings.
-
----
-
-## Result
-
-Held-out profiles, free-running, in Kelvin:
-
-| Node | LPTN (14 params) | TNN (2,631 params) |
+| Link | Anchor | Kind |
 |---|---|---|
-| Winding | 3.38 | **2.62** |
-| Yoke | **1.88** | 2.27 |
-| Magnet | **4.30** | 4.44 |
-| **All** | 3.19 | **3.11** |
+| electricity → heat | Paderborn PMSM dataset: 185 h measured; LPTN identified & validated in this repo (3.19 K MAE held-out, free-running) | **measured** |
+| load/speed/temp → life | Nabtesco RV (6000 h, T^10/3), Harmonic Drive (7000 h, T³), ISO 281, IEC 60034 Arrhenius, grease rule | manufacturer-committed law |
+| failure scatter | 17 FEMTO-ST PRONOSTIA bearings run to death → Weibull β = 1.73 (MLE) | **measured** |
+| system totals | FANUC datasheet 1 kW average power; STS3215 datasheet; official URDF masses | datasheet / CAD |
 
-**188× more parameters bought 2.5%.** The fitted four-node LPTN is within a
-tenth of a Kelvin of the neural network overall, and beats it on RMSE. The TNN
-wins where it was designed to: the winding (−22%) and the 58-minute horizon
-(−15%). Four parameters pinned at their bounds say the structure is still
-imperfect — most likely the unsourced pole-pair count. Details in
-[REPORT.md](REPORT.md).
+Everything else is tagged `ESTIMATED` with a bracketed range, enforced at
+load time — see [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) for the full
+audit and [`REPORT.md`](REPORT.md) for what the model can and cannot claim.
 
-## Documents
+## Results at a glance (24/7 continuous duty, 25 °C)
 
-- [`docs/PHYSICS.md`](docs/PHYSICS.md) — first-principles derivation of every
-  loss mechanism and heat path, the governing balance, and what a lumped model
-  structurally cannot capture.
-- [`REPORT.md`](REPORT.md) — sourced parameters vs fitted values, all three
-  gates, per-node error at every horizon, errors found during the build, and
-  limitations.
+| Robot | Action (payload) | Total elec | First failure | Median life | P10 |
+|---|---|---|---|---|---|
+| M-10iD/12 | cartons (10 kg) | 1000 W | J3 gearbox | **6.4 y** | 2.1 y |
+| M-10iD/12 | belt transfer (25 kg — 2× overload) | 1110 W | J3 gearbox | 81 d | 27 d |
+| M-10iD/12 | palletize (40 kg — 3.3× overload) | 1105 W | J3 gearbox | 35 d | 12 d |
+| SO-101 | cartons (→0.33 kg proportional) | 11 W | shoulder gearbox | 34 d | 12 d |
+| SO-101 | palletize (→1.33 kg) | 72 W | shoulder gearbox | 26 h | 9 h |
 
----
+Rated-class duty lands the gearbox-first failure in the **30,000–80,000 h**
+field-experience band; overload collapses life exactly as the catalog
+T^(10/3) law prices it (2× torque ≈ 10× shorter gear life). The SO-101's
+shoulder servo running hot and dying first — in days-to-weeks of *continuous*
+duty — matches what LeRobot users observe; desk arms survive because they
+rest between episodes.
 
-## Data
+## Run it
 
-[Paderborn University LEA electric motor temperature dataset](https://www.kaggle.com/datasets/wkirgsn/electric-motor-temperature)
-— ~185 h of PMSM test-bench measurements at 2 Hz, with thermocouple readings for
-stator yoke, stator tooth, stator winding and permanent magnet.
+```bash
+pip install numpy pyyaml
+PYTHONPATH=src python tests/test_gates.py        # 36 validation gates
+PYTHONPATH=src python src/train_surrogate.py     # trains the neural surrogate (CPU, ~3 min)
+PYTHONPATH=src python src/export_web.py          # builds web/data.json
+python -m http.server -d web 8000                # open http://localhost:8000
+```
 
-Fitting uses a subset of profile IDs; **entire profile IDs are held out** for
-testing. Splitting by timestep would leak, because adjacent samples at 2 Hz are
-nearly identical.
+The console: pick robot / action / ambient, slide **payload** (with live
+sustainable-payload and torque-limit annotations) and **elapsed duty time**
+(1 min → 10 years), watch per-joint temperatures on the animated arm, and
+read heat, damage, and time-to-failure per joint in the tabs. All physics
+runs client-side in closed form; the trained surrogate and its held-out
+metrics are in the MODEL tab.
 
-Downloaded and inspected: **1,330,816 rows, 69 profiles, 184.8 h, no nulls**, in
-real physical units (`measures_v2.csv`). The profile split is fixed and recorded
-in [`params/data_split.json`](params/data_split.json): **55 fit / 14 held out**
-(146.6 h / 38.3 h), stratified by profile length so the held-out set is not
-biased toward short runs.
+## How the world model is trained
 
----
+1. **Thermal core** — identified on measured Paderborn data (previous stage,
+   kept in `params/anchors/paderborn/`), scaled per actuator by mass/area
+   similarity.
+2. **Failure core** — manufacturer catalog equations, reproduced *exactly* at
+   their rated points by gate tests; scatter fitted on measured FEMTO
+   lifetimes.
+3. **Neural surrogate** (`params/generated/surrogate.json`, 5842 params) —
+   trained free & locally on domain-randomized physics rollouts;
+   **held-out** (payload/ambient bands never trained on): winding MAE
+   **1.2 K**, life error **~12%**. It distills the physics; it cannot prove
+   the physics — the anchors above do that work.
+4. **Free path to more reality**: `src/so101_calibrate.py` logs a real
+   SO-101's per-servo temperature/current telemetry over the serial bus and
+   refits the servo thermal parameters — 40 minutes, zero cost.
 
-## References
+## Repo map
 
-1. Boglietti, Cavagnino, Staton, Shanel, Mueller, Mejuto — *Evolution and Modern
-   Approaches for Thermal Analysis of Electrical Machines*, IEEE Trans. Ind.
-   Electron. **56**(3):871–882, 2009.
-2. Wallscheid & Böcker — *Global Identification of a Low-Order Lumped-Parameter
-   Thermal Network for Permanent Magnet Synchronous Motors*, IEEE Trans. Energy
-   Convers. **31**(1):354–365, 2016.
-3. Wallscheid & Böcker — *Design and Identification of a Lumped-Parameter
-   Thermal Network for PMSMs Based on Heat Transfer Theory and Particle Swarm
-   Optimisation*, EPE 2015.
-4. Boglietti, Carpaneto, Cossale, Vaschetto — *Stator-Winding Thermal Models for
-   Short-Time Thermal Transients*, IEEE Trans. Ind. Electron. **63**(5):2713–2721, 2016.
-5. Mellor, Roberts, Turner — *Lumped parameter thermal model for electric
-   machines of TEFC design*, IEE Proc. B, 1991.
-6. Kirchgässner, Wallscheid, Böcker — *Estimating Electric Motor Temperatures
-   with Deep Residual Machine Learning*, IEEE Trans. Power Electron.
-   **36**(7):7480–7488, 2020.
-7. Kirchgässner, Wallscheid, Böcker — *Thermal Neural Networks: Lumped-Parameter
-   Thermal Modeling with State-Space Machine Learning*, arXiv:2103.16323.
-8. Bergman, Incropera, DeWitt, Lavine — *Fundamentals of Heat and Mass Transfer*.
+```
+params/robots/*.yaml         sourced parameters, provenance-tagged, loader-enforced
+params/actions.yaml          the three factory duty cycles
+params/anchors/paderborn/    measured thermal anchor (identified LPTN, splits, TNN result)
+params/anchors/femto_pronostia.json  measured lifetimes + Weibull fit
+params/generated/            calibration + trained surrogate (reproducible artifacts)
+src/                         duty → dynamics → electrical → thermal → failure → world model
+tests/test_gates.py          36 gates: analytical, physics, anchors
+web/                         the console (self-contained: index.html + data.json)
+docs/DATA_SOURCES.md         every number's provenance
+docs/FAILURE_MODEL.md        the failure math, in full
+docs/PHYSICS.md              motor thermal derivation (previous stage, still the basis)
+REPORT.md                    claims, validation, and limitations — read this before trusting a number
+```

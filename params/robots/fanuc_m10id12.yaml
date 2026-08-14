@@ -1,0 +1,134 @@
+# =============================================================================
+# FANUC M-10iD/12 — sourced parameters
+# =============================================================================
+# Provenance tags (enforced by src/provenance.py):
+#   DATASHEET        FANUC-published number (M-10iD/12 datasheet / product page,
+#                    cross-checked across FANUC America flyer, QVIRO, ENCY)
+#   GEOMETRY_PROXY   joint-origin geometry taken from the ROS-Industrial URDF of
+#                    the FANUC M-10iA (ros-industrial/fanuc, fanuc_m10ia_support),
+#                    the closest sibling with published geometry: 1420 mm reach
+#                    vs 1441 mm for the M-10iD/12 (-1.5%). FANUC does not
+#                    publish M-10iD/12 link drawings.
+#   CATALOG_LAW      manufacturer engineering equation from precision-reducer
+#                    catalogs (Nabtesco RV, Harmonic Drive) — the equations robot
+#                    OEMs warranty gearboxes against
+#   DERIVED          computed from the above by a stated formula
+#   ESTIMATED        engineering estimate with plausible_range. NOT sourced.
+#   RULE_OF_THUMB    standard industry rule, cited, with range
+#
+# FANUC does not publish per-joint motor ratings, reducer models, or mass
+# distribution for this arm. Every such value below is marked ESTIMATED and
+# constrained by two hard datasheet anchors:
+#   (1) total mechanical mass 145 kg,
+#   (2) average power consumption 1 kW,
+# which the pipeline verifies against (tests/test_gates.py, anchor gate).
+# =============================================================================
+
+meta:
+  robot: "FANUC M-10iD/12"
+  class: "6-axis industrial handling robot, R-30iB Plus controller"
+  n_joints: 6
+  joints: [J1, J2, J3, J4, J5, J6]
+  lift_joints: [J2, J3, J5]
+  payload_rated_kg: {value: 12.0, source: DATASHEET}
+  reach_mm: {value: 1441, source: DATASHEET}
+  repeatability_mm: {value: 0.02, source: DATASHEET}
+  mass_kg: {value: 145.0, source: DATASHEET}
+  avg_power_kW: {value: 1.0, source: DATASHEET,
+    note: "FANUC-listed average power consumption; used as the electrical calibration anchor for the palletizing reference duty"}
+
+axes:
+  # motion range (deg) and max speed (deg/s) — FANUC datasheet
+  J1: {range_deg: 340, speed_dps: 260, source: DATASHEET}
+  J2: {range_deg: 235, speed_dps: 240, source: DATASHEET}
+  J3: {range_deg: 455, speed_dps: 260, source: DATASHEET}
+  J4: {range_deg: 380, speed_dps: 430, source: DATASHEET}
+  J5: {range_deg: 360, speed_dps: 450, source: DATASHEET}
+  J6: {range_deg: 900, speed_dps: 720, source: DATASHEET}
+  wrist_allowable_moment_Nm: {J4: 26.0, J5: 26.0, J6: 11.0, source: DATASHEET}
+  wrist_allowable_inertia_kgm2: {J4: 0.90, J5: 0.90, J6: 0.30, source: DATASHEET}
+
+kinematics:
+  source: GEOMETRY_PROXY
+  base_height_m: 0.450        # floor -> J2 axis (M-10iA URDF joint_1 z + joint_2 chain)
+  shoulder_offset_m: 0.150    # J1 axis -> J2 axis horizontal
+  upper_arm_m: 0.600          # J2 -> J3
+  elbow_offset_m: 0.200       # J3 -> J4 axis vertical jog
+  forearm_m: 0.640            # J4 axis -> J5
+  wrist_m: 0.100              # J5 -> J6 flange
+
+links:
+  # Mass distribution of the 145 kg total. FANUC publishes only the total.
+  # Split is ESTIMATED from casting proportions typical of this class;
+  # plausible_range given per link; the sum is pinned to the datasheet total
+  # (provenance loader asserts it).
+  base: {mass_kg: 55.0, source: ESTIMATED, plausible_range: [40.0, 70.0]}
+  shoulder: {mass_kg: 40.0, source: ESTIMATED, plausible_range: [25.0, 50.0]}
+  upper_arm: {mass_kg: 22.0, source: ESTIMATED, plausible_range: [14.0, 30.0]}
+  elbow: {mass_kg: 12.0, source: ESTIMATED, plausible_range: [8.0, 18.0]}
+  forearm: {mass_kg: 10.0, source: ESTIMATED, plausible_range: [6.0, 15.0]}
+  wrist: {mass_kg: 4.0, source: ESTIMATED, plausible_range: [2.5, 8.0]}
+  flange: {mass_kg: 2.0, source: ESTIMATED, plausible_range: [1.0, 4.0]}
+
+actuators:
+  # FANUC alpha-i series PMSMs + precision reducers. Per-joint ratings are not
+  # published; rated torques are ESTIMATED from the static load analysis and
+  # reducer-class catalogs, then the electrical model is scaled so the
+  # palletizing reference duty matches the 1 kW datasheet average (DERIVED,
+  # recorded by the pipeline in params/generated/calibration.json).
+  motor_thermal_anchor: "params/anchors/paderborn — measured-data-identified PMSM LPTN, scaled per motor by mass/area laws (see docs/FAILURE_MODEL.md §thermal-scaling)"
+  J1: {reducer: rv, rated_torque_Nm: {value: 350.0, source: ESTIMATED, plausible_range: [250.0, 500.0]},
+       motor_mass_kg: {value: 8.0, source: ESTIMATED, plausible_range: [5.0, 14.0]}}
+  J2: {reducer: rv, rated_torque_Nm: {value: 400.0, source: ESTIMATED, plausible_range: [300.0, 550.0]},
+       motor_mass_kg: {value: 8.0, source: ESTIMATED, plausible_range: [5.0, 14.0]}}
+  J3: {reducer: rv, rated_torque_Nm: {value: 200.0, source: ESTIMATED, plausible_range: [120.0, 300.0]},
+       motor_mass_kg: {value: 6.0, source: ESTIMATED, plausible_range: [4.0, 10.0]}}
+  J4: {reducer: wrist, rated_torque_Nm: {value: 35.0, source: DERIVED, plausible_range: [26.0, 60.0],
+        formula: ">= datasheet allowable moment 26 Nm"},
+       motor_mass_kg: {value: 3.0, source: ESTIMATED, plausible_range: [2.0, 5.0]}}
+  J5: {reducer: wrist, rated_torque_Nm: {value: 35.0, source: DERIVED, plausible_range: [26.0, 60.0],
+        formula: ">= datasheet allowable moment 26 Nm"},
+       motor_mass_kg: {value: 3.0, source: ESTIMATED, plausible_range: [2.0, 5.0]}}
+  J6: {reducer: wrist, rated_torque_Nm: {value: 16.0, source: DERIVED, plausible_range: [11.0, 30.0],
+        formula: ">= datasheet allowable moment 11 Nm"},
+       motor_mass_kg: {value: 2.0, source: ESTIMATED, plausible_range: [1.5, 4.0]}}
+  reducer_efficiency: {rv: {value: 0.85, source: ESTIMATED, plausible_range: [0.75, 0.92]},
+                       wrist: {value: 0.80, source: ESTIMATED, plausible_range: [0.65, 0.88]}}
+  motor_efficiency: {value: 0.88, source: ESTIMATED, plausible_range: [0.80, 0.94],
+    note: "PMSM + drive at partial load"}
+  insulation_class: {value: "F", limit_C: 155.0, source: RULE_OF_THUMB,
+    note: "standard for industrial servo motors (IEC 60034); FANUC does not publish it for alpha-i"}
+
+failure:
+  # Main axes: cycloidal (RV-class) reducer law; wrist: strain-wave-class law.
+  # These are the manufacturer catalog equations — the strongest failure
+  # anchors that exist publicly for industrial robot joints.
+  gearbox_rv:
+    law: "L = K * (N0/Nm) * (T0/Tm)^(10/3) / grease_accel(T_case)"
+    K_rated_life_h: {value: 6000.0, source: CATALOG_LAW,
+      note: "Nabtesco RV rated life at rated torque and rated speed"}
+    rated_input_rpm: {value: 2000.0, source: CATALOG_LAW, plausible_range: [1000.0, 4000.0],
+      note: "typical RV rated input speed; enters only as a ratio"}
+    torque_exponent: {value: 3.333, source: CATALOG_LAW,
+      note: "10/3 — Nabtesco catalog life equation"}
+    averaging: "cubic-mean torque over the duty cycle per catalog method: Tm = (sum(n_i t_i |T_i|^(10/3))/sum(n_i t_i))^(3/10)"
+  gearbox_wrist:
+    law: "L = 7000 h * (Tr/Tav)^3 * (Nr/Nav) / grease_accel(T_case)  — wave-generator bearing life"
+    L_ref_h: {value: 7000.0, source: CATALOG_LAW,
+      note: "Harmonic Drive catalog L10 of the wave generator at rated torque/speed"}
+    torque_exponent: {value: 3.0, source: CATALOG_LAW}
+    rated_input_rpm: {value: 2000.0, source: CATALOG_LAW, plausible_range: [1000.0, 3500.0]}
+  bearing:
+    law: "ISO 281: L10h = L10_ref * (N_ref/N) * (T_rated/T)^3; joint load ~ torque, N_ref = 25% of datasheet max joint speed"
+    L10_ref_h: {value: 40000.0, source: ESTIMATED, plausible_range: [25000.0, 80000.0],
+      note: "cross-roller joint bearings outlive the reducer by design; range consistent with the 30k-80k h field experience for FANUC-class joints"}
+  winding:
+    law: "IEC 60034 Arrhenius: L = 20000 h * 2^((155 - T_winding)/10)"
+    L_ref_h: {value: 20000.0, source: RULE_OF_THUMB}
+    halve_per_K: {value: 10.0, source: RULE_OF_THUMB}
+  weibull_beta: {value: 1.73, source: MEASURED,
+    note: "FEMTO-ST PRONOSTIA fit — params/anchors/femto_pronostia.json"}
+  grease_rule: {halve_per_K: 15.0, base_C: 70.0, source: RULE_OF_THUMB}
+  encoder:
+    note: "pulsecoder failure is electronics-dominated (connector/contamination), not load-driven; modeled as a constant hazard floor"
+    mtbf_h: {value: 200000.0, source: ESTIMATED, plausible_range: [80000.0, 500000.0]}

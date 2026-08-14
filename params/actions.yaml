@@ -1,0 +1,68 @@
+# =============================================================================
+# Factory duty cycles — three actions, defined in joint space
+# =============================================================================
+# Each action is a repeating cycle built from trapezoidal joint moves
+# (accelerate - cruise - decelerate) plus holds. `sweep_frac` is the fraction
+# of that joint's datasheet motion range traversed per cycle; `speed_frac` the
+# cruise speed as a fraction of the joint's datasheet max speed. `loaded`
+# phases carry the payload, `unloaded` the return stroke.
+#
+# Payload is NOT fixed here — it is the model input the user slides.
+# `payload_scale` maps the user's 10-40 kg factory framing onto each robot:
+# the FANUC takes it directly (rated 12 kg, values above are overload
+# scenarios the model prices honestly); the SO-101 takes the same duty at
+# proportional load (fraction of its own rated payload), because a 0.6 kg desk
+# arm cannot hold 10 kg — the UI shows both numbers.
+#
+# Cycle rates are representative of manual-replacement factory tasks
+# (pick-and-place 8-15 cpm, palletizing 4-8 cpm) — marked ESTIMATED; they are
+# inputs, not claims.
+# =============================================================================
+
+carton_pick_place:
+  label: "Carrying cartons (conveyor pick & place)"
+  cycles_per_min: {value: 12.0, source: ESTIMATED, plausible_range: [6.0, 20.0]}
+  reference_payload_kg: 10.0        # of the 10-40 kg factory framing
+  phases:
+    - {name: reach_down,  duration_frac: 0.18, loaded: false,
+       moves: {J1: 0.10, J2: 0.22, J3: 0.18, J5: 0.15}, speed_frac: 0.45}
+    - {name: grip,        duration_frac: 0.08, loaded: true, hold: true}
+    - {name: lift_swing,  duration_frac: 0.26, loaded: true,
+       moves: {J1: 0.25, J2: 0.22, J3: 0.18, J4: 0.10, J5: 0.15}, speed_frac: 0.50}
+    - {name: place,       duration_frac: 0.10, loaded: true, hold: true}
+    - {name: return,      duration_frac: 0.38, loaded: false,
+       moves: {J1: 0.25, J2: 0.10, J3: 0.08, J4: 0.10, J5: 0.08, J6: 0.12}, speed_frac: 0.55}
+
+belt_transfer:
+  label: "Belt-to-belt transfer (heavy totes)"
+  cycles_per_min: {value: 10.0, source: ESTIMATED, plausible_range: [5.0, 15.0]}
+  reference_payload_kg: 25.0
+  phases:
+    - {name: acquire,     duration_frac: 0.15, loaded: false,
+       moves: {J2: 0.12, J3: 0.10, J5: 0.10}, speed_frac: 0.40}
+    - {name: grip,        duration_frac: 0.06, loaded: true, hold: true}
+    - {name: traverse,    duration_frac: 0.34, loaded: true,
+       moves: {J1: 0.45, J4: 0.08, J6: 0.10}, speed_frac: 0.60}
+    - {name: lower_place, duration_frac: 0.12, loaded: true,
+       moves: {J2: 0.10, J3: 0.08, J5: 0.08}, speed_frac: 0.40}
+    - {name: return,      duration_frac: 0.33, loaded: false,
+       moves: {J1: 0.45, J2: 0.06, J3: 0.05}, speed_frac: 0.65}
+
+palletize_heavy:
+  label: "Palletizing heavy loads (floor to stack)"
+  cycles_per_min: {value: 6.0, source: ESTIMATED, plausible_range: [3.0, 9.0]}
+  reference_payload_kg: 40.0
+  phases:
+    - {name: reach_floor, duration_frac: 0.16, loaded: false,
+       moves: {J1: 0.15, J2: 0.30, J3: 0.25, J5: 0.20}, speed_frac: 0.35}
+    - {name: grip,        duration_frac: 0.08, loaded: true, hold: true}
+    - {name: full_lift,   duration_frac: 0.30, loaded: true,
+       moves: {J1: 0.30, J2: 0.30, J3: 0.25, J4: 0.12, J5: 0.20}, speed_frac: 0.40}
+    - {name: place_high,  duration_frac: 0.12, loaded: true, hold: true}
+    - {name: return,      duration_frac: 0.34, loaded: false,
+       moves: {J1: 0.30, J2: 0.20, J3: 0.15, J4: 0.12, J6: 0.15}, speed_frac: 0.50}
+
+payload_scale:
+  fanuc_m10id12: {mode: absolute, note: "kg as given; >12 kg is overload, allowed and priced"}
+  so101: {mode: proportional, rated_ref_kg: 12.0,
+    note: "user kg / 12 kg (FANUC rated) x SO-101 rated 0.4 kg -> e.g. '25 kg duty' = 0.83 kg on SO-101"}

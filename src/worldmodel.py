@@ -1,0 +1,201 @@
+"""World model: (robot, action, payload, ambient, time) -> heat + damage + time-to-failure.
+
+State per joint: [T_winding, T_case, D_gearbox, D_bearing, D_winding, D_brush?]
+Temperatures evolve on minutes-hours; damage on thousands of hours. The model
+is a state-space system evaluated in closed form:
+
+  1. duty.build_cycle       action -> joint kinematic traces (one cycle)
+  2. dynamics.cycle_torques -> payload-linear torque traces
+  3. electrical.*_losses    -> per-joint copper / gear+iron losses
+  4. thermal.transient      -> exact two-exponential temperature response
+  5. failure.mode_lives_h   -> per-mode life at this duty & temperature
+  6. Miner accumulation     -> D_m(t) = t / L_m ; joint dies at min_m t = L_m
+     spread by the FEMTO-fitted Weibull (beta = 1.73) into P10/median bands.
+
+The FANUC electrical scale is calibrated ONCE against the 1 kW datasheet
+average power on the 10 kg carton duty; the scalar is recorded in
+params/generated/calibration.json, never hidden.
+"""
+from __future__ import annotations
+
+import json
+import os
+
+import numpy as np
+
+import duty as duty_mod
+import dynamics
+import electrical
+import failure
+import robots
+import thermal
+from provenance import load, PARAMS_DIR
+
+GEN_DIR = os.path.join(PARAMS_DIR, "generated")
+
+
+def _actions_raw():
+    return load("actions.yaml")
+
+
+def map_payload(robot: dict, user_kg: float) -> float:
+    if robot["payload_mode"] == "absolute":
+        return user_kg
+    return user_kg / robot["payload_ref"] * robot["payload_rated"]
+
+
+def _cycle(robot: dict, action_key: str):
+    actions = _actions_raw()
+    return duty_mod.build_cycle(actions[action_key], robot["joints"],
+                                robot["ranges_rad"], robot["speeds_rad"])
+
+
+def joint_powers(robot: dict, cyc, tau_traces):
+    """Cycle-average P_winding, P_case, P_elec per joint."""
+    out = []
+    for i, j in enumerate(robot["joints"]):
+        act = robot["act"][j]
+        tau = tau_traces[:, i]
+        w = cyc["omega"][:, i]
+        if act["kind"] == "servo":
+            P_cu, P_case, P_el, _ = electrical.servo_losses(act, tau, w)
+        else:
+            P_cu, P_case, P_el, _ = electrical.pmsm_losses(act, tau, w)
+        out.append((float(np.mean(P_cu)), float(np.mean(P_case)), float(np.mean(P_el))))
+    return out
+
+
+def calibrate_fanuc() -> float:
+    """Solve the controller/drive idle overhead so the 10 kg carton reference
+    duty totals the FANUC datasheet 1 kW average. Per-joint loss physics is
+    NOT touched — the overhead is the one number FANUC doesn't publish and
+    the datasheet total constrains. Recorded, not hidden."""
+    robot = robots.build("fanuc_m10id12")
+    cyc = _cycle(robot, "carton_pick_place")
+    tb, tk, _ = dynamics.cycle_torques(robot, cyc)
+    fric = dynamics.friction_torque(robot, cyc)
+    tau = tb + 10.0 * tk + fric
+    anchor = robot["avg_power_anchor_W"]
+    joints_W = sum(x[2] for x in joint_powers(robot, cyc, tau))
+    overhead = float(np.clip(anchor - joints_W, 50.0, 900.0))
+    os.makedirs(GEN_DIR, exist_ok=True)
+    with open(os.path.join(GEN_DIR, "calibration.json"), "w") as f:
+        json.dump({"fanuc_overhead_W": overhead,
+                   "joints_total_W": joints_W, "anchor_W": anchor,
+                   "duty": "carton_pick_place @ 10 kg",
+                   "note": "overhead = datasheet 1 kW average minus modeled joint electrical on the reference duty; clamped to [50, 900] W. Per-joint loss physics is anchored to datasheet quantities only."}, f, indent=1)
+    return overhead
+
+
+_CAL_CACHE: dict = {}
+
+
+def get_overhead(robot: dict) -> float:
+    if robot["key"] != "fanuc_m10id12":
+        return robot["overhead_W"]
+    if "fanuc" not in _CAL_CACHE:
+        path = os.path.join(GEN_DIR, "calibration.json")
+        if os.path.exists(path):
+            _CAL_CACHE["fanuc"] = json.load(open(path))["fanuc_overhead_W"]
+        else:
+            _CAL_CACHE["fanuc"] = calibrate_fanuc()
+    return _CAL_CACHE["fanuc"]
+
+
+def _time_to_trip_h(act, P_w, P_c, ambient_C):
+    """First time the winding crosses T_crit, or None if it never does."""
+    T_ss = thermal.steady_state(act, P_w, P_c, ambient_C)[0]
+    if T_ss <= act["T_crit"]:
+        return None
+    t = np.geomspace(1.0, 3600.0 * 24, 400)
+    Tw = thermal.transient(act, P_w, P_c, ambient_C, t)[:, 0]
+    idx = np.argmax(Tw >= act["T_crit"])
+    return float(t[idx] / 3600.0)
+
+
+def evaluate(robot_key: str, action_key: str, user_payload_kg: float,
+             ambient_C: float = 25.0, t_hours: np.ndarray | None = None) -> dict:
+    robot = robots.build(robot_key)
+    cyc = _cycle(robot, action_key)
+    tb, tk, angles = dynamics.cycle_torques(robot, cyc)
+    fric = dynamics.friction_torque(robot, cyc)
+    m_pay = map_payload(robot, user_payload_kg)
+    tau = tb + m_pay * tk + fric
+    dt = cyc["cycle_s"] / len(cyc["t"])
+    powers = joint_powers(robot, cyc, tau)
+
+    if t_hours is None:
+        t_hours = np.array([0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 24])
+    t_s = t_hours * 3600.0
+
+    js = []
+    for i, j in enumerate(robot["joints"]):
+        act = robot["act"][j]
+        P_w, P_c, P_el = powers[i]
+        T_w_ss, T_c_ss = thermal.steady_state(act, P_w, P_c, ambient_C)
+        Tt = thermal.transient(act, P_w, P_c, ambient_C, t_s)
+        trip_h = _time_to_trip_h(act, P_w, P_c, ambient_C)
+        # Damage is evaluated at temperatures capped at the protection/alarm
+        # limit: a real drive trips there and the task stalls; the model does
+        # not accumulate damage at fantasy temperatures a controller would
+        # never allow. The infeasibility itself is reported separately.
+        T_w_dmg = min(T_w_ss, act["T_crit"])
+        T_c_dmg = min(T_c_ss, act["T_crit"] - 5.0)
+        lives = failure.mode_lives_h(act, tau[:, i], cyc["omega"][:, i], dt, T_w_dmg, T_c_dmg)
+        comb = failure.combine(lives)
+        p10, med, eta = failure.weibull_quantiles(comb["life_h"], act["fail"]["weibull_beta"])
+        taus = thermal.time_constants(act)
+        js.append(dict(
+            joint=j,
+            P_winding_W=P_w, P_case_W=P_c, P_elec_W=P_el,
+            tau_rms_Nm=float(np.sqrt(np.mean(tau[:, i] ** 2))),
+            tau_peak_Nm=float(np.max(np.abs(tau[:, i]))),
+            tau_cubicmean_Nm=failure.power_mean(tau[:, i], dt, act["fail"]["gear_p"]),
+            omega_mean_rad_s=float(np.mean(np.abs(cyc["omega"][:, i]))),
+            T_winding_ss_C=T_w_ss, T_case_ss_C=T_c_ss,
+            T_winding_t=Tt[:, 0].tolist(), T_case_t=Tt[:, 1].tolist(),
+            tau_thermal_fast_s=taus[0], tau_thermal_slow_s=taus[1],
+            over_temp=bool(T_w_ss > act["T_crit"]),
+            time_to_trip_h=trip_h,
+            over_torque=bool(np.max(np.abs(tau[:, i])) > act["peak_torque"]),
+            lives_h=lives, life_h=comb["life_h"], first_mode=comb["first_mode"],
+            life_p10_h=p10, life_median_h=med,
+            warn_h=0.7 * comb["life_h"],
+        ))
+
+    total_el = get_overhead(robot) + sum(x[2] for x in powers)
+    worst = min(js, key=lambda d: d["life_h"])
+    return dict(robot=robot_key, action=action_key,
+                user_payload_kg=user_payload_kg, payload_on_robot_kg=m_pay,
+                ambient_C=ambient_C, t_hours=t_hours.tolist(),
+                cycle_s=cyc["cycle_s"], total_electrical_W=total_el,
+                joints=js,
+                first_joint=worst["joint"], first_mode=worst["first_mode"],
+                robot_life_median_h=worst["life_median_h"], robot_life_p10_h=worst["life_p10_h"])
+
+
+def sustainable_payload(robot_key: str, action_key: str, ambient_C: float = 25.0):
+    """Max user-framed payload (kg) sustainable thermally, and the hard torque limit."""
+    robot = robots.build(robot_key)
+
+    def ok_thermal(m):
+        r = evaluate(robot_key, action_key, m, ambient_C, np.array([1.0]))
+        return all((not j["over_temp"]) and j["tau_cubicmean_Nm"] <= robot["act"][j["joint"]]["rated_torque"] * 1.15
+                   for j in r["joints"])
+
+    def ok_torque(m):
+        r = evaluate(robot_key, action_key, m, ambient_C, np.array([1.0]))
+        return not any(j["over_torque"] for j in r["joints"])
+
+    def bisect(pred, lo=0.0, hi=120.0):
+        if not pred(lo + 1e-6):
+            return 0.0
+        for _ in range(28):
+            mid = 0.5 * (lo + hi)
+            if pred(mid):
+                lo = mid
+            else:
+                hi = mid
+        return lo
+
+    return bisect(ok_thermal), bisect(ok_torque)

@@ -1,0 +1,64 @@
+{
+ "provenance": {
+  "dataset": "IEEE PHM 2012 / FEMTO-ST PRONOSTIA bearing run-to-failure",
+  "mirror": "https://github.com/Lucky-Loek/ieee-phm-2012-data-challenge-dataset",
+  "method": "lifetimes = (number of acc_*.csv files per bearing) x 10 s file cadence, counted from the repository tree on 2026-08-14; Weibull shape fitted by MLE on lifetimes normalised by per-condition geometric mean",
+  "paper": "Nectoux et al., PRONOSTIA: An experimental platform for bearings accelerated degradation tests, IEEE PHM 2012"
+ },
+ "conditions": {
+  "1": {
+   "speed_rpm": 1800,
+   "load_N": 4000
+  },
+  "2": {
+   "speed_rpm": 1650,
+   "load_N": 4200
+  },
+  "3": {
+   "speed_rpm": 1500,
+   "load_N": 5000
+  }
+ },
+ "lifetimes_h": {
+  "Bearing1_1": 7.786,
+  "Bearing1_2": 2.419,
+  "Bearing1_3": 11.603,
+  "Bearing1_4": 7.131,
+  "Bearing1_5": 13.236,
+  "Bearing1_6": 13.194,
+  "Bearing1_7": 10.447,
+  "Bearing2_1": 2.531,
+  "Bearing2_2": 2.214,
+  "Bearing2_3": 8.769,
+  "Bearing2_4": 3.786,
+  "Bearing2_5": 11.981,
+  "Bearing2_6": 3.536,
+  "Bearing2_7": 1.117,
+  "Bearing3_1": 1.431,
+  "Bearing3_2": 4.547,
+  "Bearing3_3": 2.183
+ },
+ "weibull": {
+  "shape_beta": 1.73,
+  "scale_eta_normalised": 1.3623,
+  "n_bearings": 17,
+  "note": "beta ~1-2 means broad scatter: identical bearings under identical load differ ~5x in life. Used to spread deterministic L10 predictions into a distribution."
+ },
+ "spread": {
+  "1": {
+   "min_h": 2.42,
+   "max_h": 13.24,
+   "max_over_min": 5.47
+  },
+  "2": {
+   "min_h": 1.12,
+   "max_h": 11.98,
+   "max_over_min": 10.73
+  },
+  "3": {
+   "min_h": 1.43,
+   "max_h": 4.55,
+   "max_over_min": 3.18
+  }
+ }
+}

@@ -1,0 +1,126 @@
+# =============================================================================
+# SO-101 (TheRobotStudio / Hugging Face LeRobot) — sourced parameters
+# =============================================================================
+# Provenance tags (enforced by src/provenance.py):
+#   MEASURED_URDF   read from the official open-source CAD/URDF
+#                   (TheRobotStudio/SO-ARM100, Simulation/SO101/so101_new_calib.urdf,
+#                   cloned 2026-08-14). The URDF masses come from the CAD model
+#                   with servos included.
+#   DATASHEET       manufacturer-published number (Feetech STS3215 12V "C018"
+#                   variant, as sold for SO-ARM100/101; cross-checked across
+#                   Waveshare/DFRobot/RobotShop listings)
+#   DERIVED         computed from DATASHEET/MEASURED values by a stated formula
+#   ESTIMATED       engineering estimate. NOT sourced. Carries plausible_range
+#                   and is the first thing to replace with a measurement —
+#                   src/so101_calibrate.py exists precisely to replace these
+#                   with values logged from a real arm over the serial bus.
+#   RULE_OF_THUMB   standard industry rule, cited, with range
+#
+# A value in this file is never silently fitted. ESTIMATED values are the
+# model's honest uncertainty; the UI's MODEL tab displays them as such.
+# =============================================================================
+
+meta:
+  robot: "SO-101 follower arm"
+  class: "open-source desktop 6-DOF arm, 6x Feetech STS3215 bus servos (12V)"
+  source_repo: "https://github.com/TheRobotStudio/SO-ARM100"
+  n_joints: 6
+  joints: [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper]
+  # gravity-loaded joints (sagittal plane); others are yaw/roll/grip
+  lift_joints: [shoulder_lift, elbow_flex, wrist_flex]
+  payload_rated_kg: {value: 0.4, source: DATASHEET, plausible_range: [0.25, 1.0],
+    note: "Vendor guidance: <=400 g at end effector for stable operation (ThinkRobotics/WowRobo listings); 12V servos can lift ~1 kg briefly. The model computes its own sustainable-payload line from thermal + torque limits and displays both."}
+  arm_total_mass_kg: {value: 0.632, source: MEASURED_URDF,
+    formula: "sum of link masses incl. servos: 0.147+0.100+0.103+0.104+0.079+0.087+0.012"}
+
+kinematics:
+  # Joint-origin offsets read from so101_new_calib.urdf (metres).
+  source: MEASURED_URDF
+  base_height_m: 0.1166        # 0.0624 (base->shoulder_pan z) + 0.0542 (pan->lift)
+  upper_arm_m: 0.1126          # shoulder_lift -> elbow_flex
+  forearm_m: 0.1349            # elbow_flex -> wrist_flex
+  wrist_m: 0.0611              # wrist_flex -> wrist_roll
+  gripper_m: 0.0600            # wrist_roll -> jaw tip (approx from CAD)
+  reach_m: {value: 0.369, source: DERIVED, formula: "upper+fore+wrist+gripper"}
+
+links:
+  # masses from URDF <inertial>; com_r = distance of link COM from its joint,
+  # approximated as half link length (URDF gives full tensors; the planar
+  # model only needs first moments, and half-length is within the URDF COMs)
+  shoulder: {mass_kg: 0.100, source: MEASURED_URDF}
+  upper_arm: {mass_kg: 0.103, source: MEASURED_URDF}
+  lower_arm: {mass_kg: 0.104, source: MEASURED_URDF}
+  wrist: {mass_kg: 0.079, source: MEASURED_URDF}
+  gripper: {mass_kg: 0.099, source: MEASURED_URDF, note: "gripper 0.087 + moving jaw 0.012"}
+
+actuator:
+  name: "Feetech STS3215 (12V)"
+  count: 6
+  identical_for_all_joints: true
+  supply_voltage_V: {value: 12.0, source: DATASHEET}
+  stall_torque_Nm: {value: 2.94, source: DATASHEET, formula: "30 kg.cm x 0.0981"}
+  stall_current_A: {value: 2.7, source: DATASHEET}
+  no_load_speed_rpm: {value: 45.5, source: DATASHEET, formula: "0.22 s/60deg at 12V"}
+  no_load_current_A: {value: 0.10, source: ESTIMATED, plausible_range: [0.03, 0.18],
+    note: "listings quote 30-180 mA idle depending on variant"}
+  gear_ratio: {value: 345, source: DATASHEET, note: "1:345 metal spur train (copper+aluminium gears)"}
+  mass_kg: {value: 0.057, source: DATASHEET, plausible_range: [0.055, 0.060]}
+  encoder: "12-bit magnetic, 360 deg absolute"
+  # --- derived electrical ---
+  terminal_resistance_ohm: {value: 4.44, source: DERIVED,
+    formula: "V_supply / I_stall = 12/2.7 (motor + driver FET path, output-referred)"}
+  kt_output_Nm_per_A: {value: 1.09, source: DERIVED,
+    formula: "stall_torque / stall_current = 2.94/2.7, output-referred incl. gear train"}
+  gear_efficiency: {value: 0.75, source: ESTIMATED, plausible_range: [0.60, 0.85],
+    note: "multi-stage metal spur train; per-stage ~0.95^n"}
+  # --- protection thresholds (Feetech control table) ---
+  temp_warn_C: {value: 60.0, source: DATASHEET, note: "top of published operating range -20..60 C"}
+  temp_protect_C: {value: 70.0, source: DATASHEET,
+    note: "Max_Temperature_Limit register (addr 13, factory default 70) — servo torque-cuts at this winding-sensor temperature; register map per lerobot feetech tables"}
+
+thermal:
+  # Two-node LPTN per servo: winding -> case -> ambient.
+  # Structure identical to the Paderborn-validated motor LPTN in
+  # params/anchors/paderborn/ (winding->structure->coolant/ambient), collapsed
+  # to two nodes because a 57 g servo has no separately-measurable yoke.
+  # Values are physics-derived and marked ESTIMATED until calibrated with
+  # src/so101_calibrate.py against the servo's own Present_Temperature.
+  winding_C_J_per_K: {value: 3.1, source: DERIVED, plausible_range: [1.5, 6.0],
+    formula: "~8 g copper x 385 J/(kg K); copper mass estimated from motor size"}
+  case_C_J_per_K: {value: 46.0, source: DERIVED, plausible_range: [30.0, 60.0],
+    formula: "(57 g - 8 g copper) x ~950 J/(kg K) mixed Al/steel/plastic"}
+  R_winding_case_K_per_W: {value: 6.0, source: ESTIMATED, plausible_range: [3.0, 12.0],
+    note: "small-motor winding-to-shell conduction; same order as Paderborn winding->yoke path scaled by area"}
+  R_case_ambient_K_per_W: {value: 22.0, source: DERIVED, plausible_range: [12.0, 40.0],
+    formula: "1/(h A): free convection h~10 W/m2K, shell area ~4.5e-3 m2 (45x25x35 mm box)"}
+  sensor_node: case
+  sensor_note: "Present_Temperature sensor sits on the PCB next to the motor — the model treats it as the case node; true winding hotspot runs hotter, which is why the model tracks both."
+
+failure:
+  # Competing risks per servo. Gears die first in hobby servos; the model
+  # must reproduce that, not assume it.
+  gearbox:
+    law: "L = L_ref * (T_ref / T_cubic_mean)^p / grease_accel(T_case)"
+    L_ref_h: {value: 1500.0, source: ESTIMATED, plausible_range: [300.0, 5000.0],
+      note: "gear-train life at sustained reference torque. The weakest anchor in this file: no manufacturer publishes hobby-servo gear life. Range brackets community teardown experience; replace by test."}
+    T_ref_Nm: {value: 0.74, source: DERIVED,
+      formula: "stall/4 — torque at which steady-state winding temp stays under protection threshold (computed by model, recorded here)"}
+    p_exponent: {value: 3.3, source: DERIVED, plausible_range: [3.0, 5.0],
+      formula: "ISO 6336-2 style surface-pitting S-N: contact stress ~ sqrt(T), endurance slope ~6.6 in stress => life ~ T^-3.3"}
+  motor_brush:
+    law: "L = L_ref * (I_ref / I_rms) * (w_ref / w_mean)  — brush wear ~ charge throughput x sliding distance"
+    L_ref_h: {value: 1000.0, source: ESTIMATED, plausible_range: [200.0, 3000.0],
+      note: "micro brushed DC motor brush/commutator life at rated point; unpublished, wide range carried through to the UI"}
+  winding:
+    law: "Arrhenius, life halves per +10 K (IEC 60034 style)"
+    L_ref_h: {value: 20000.0, source: RULE_OF_THUMB}
+    T_class_C: {value: 130.0, source: ESTIMATED, plausible_range: [120.0, 155.0],
+      note: "class-B-like enamel typical of small brushed motors"}
+  bearing:
+    law: "ISO 281: L10h ~ (N_ref/N)*(T_rated/T)^3, N_ref = 25% max speed; Weibull scatter beta from FEMTO anchor"
+    L10_ref_h: {value: 8000.0, source: ESTIMATED, plausible_range: [3000.0, 20000.0],
+      note: "output bearing + motor bushings at reference torque"}
+  weibull_beta: {value: 1.73, source: MEASURED,
+    note: "fitted on 17 FEMTO-ST PRONOSTIA run-to-failure bearings — params/anchors/femto_pronostia.json"}
+  grease_rule: {halve_per_K: 15.0, base_C: 70.0, source: RULE_OF_THUMB,
+    note: "grease life halves per +15 K above ~70 C (standard bearing-grease rule); no acceleration below base"}
