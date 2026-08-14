@@ -3,5 +3,10 @@
  "joints_total_W": 176.4554422704425,
  "anchor_W": 1000.0,
  "duty": "carton_pick_place @ 10 kg",
- "note": "overhead = datasheet 1 kW average minus modeled joint electrical on the reference duty; clamped to [50, 900] W. Per-joint loss physics is anchored to datasheet quantities only."
+ "note": "overhead = datasheet 1 kW average minus modeled joint electrical on the reference duty; clamped to [50, 900] W. Per-joint loss physics is anchored to datasheet quantities only.",
+ "g1_copper_cal": 7.113213826142458,
+ "g1_mech_only_W": 71.60197391235843,
+ "g1_uncal_total_W": 91.76136031525633,
+ "g1_anchor_W": 215.0,
+ "g1_note": "cal scales the ESTIMATED QDD copper coefficient so carton duty averages the battery/runtime anchor (~430 Wh / 2 h)."
 }

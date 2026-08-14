@@ -39,11 +39,10 @@ action + payload ──► inverse dynamics ──► per-joint τ(t), ω(t)  (p
 |---|---|---|
 | Gearbox (RV, FANUC J1–J3) | `L = 6000 h · (N₀/Nm) · (T₀/Tm)^(10/3) / g(T)` | Nabtesco catalog |
 | Gearbox (wrist, FANUC J4–J6) | `L = 7000 h · (Tr/Tav)³ · (Nr/Nav) / g(T)` | Harmonic Drive catalog |
-| Gearbox (SO-101 spur train) | `L = L_ref · (T_ref/Tm)^3.3 / g(T)` | ISO 6336-derived slope; L_ref ESTIMATED |
+| Gearbox (G1 QDD planetary) | `L = L_ref · (T_cont/Tm)^3.3 / g(T)` | ISO 6336-derived slope; L_ref ESTIMATED |
 | Bearings | `L10h = L_ref · (N_ref/N) · (T_ref/Tm₃)³ / g(T)` | ISO 281 |
 | Winding | `L = 20000 h · 2^((T_class − T_w)/10)` | IEC 60034 + Arrhenius |
-| Brush (SO-101) | `L = L_ref · (I_ref/I_rms) · (ω_ref/ω̄)` | charge-throughput wear model, ESTIMATED |
-| Encoder (FANUC) | constant hazard, MTBF 200 kh | ESTIMATED electronics floor |
+| Encoder | constant hazard (MTBF 200 kh FANUC / 150 kh G1) | ESTIMATED electronics floor |
 
 `g(T) = 2^(max(0, T_case − 70)/15)` — grease life halves per 15 K above 70 °C.
 `Tm` is the **power-mean torque with the law's own exponent** over the duty
@@ -53,9 +52,11 @@ joint doesn't earn unbounded hours.
 
 ## Temperature coupling (electricity → heat → failure)
 
-Copper loss `I²R` enters the winding node — including while **holding**
-(τ ≠ 0, ω = 0), which is why a servo clamping a load with zero motion still
-cooks. Gear and iron losses enter the case node. The 2-node network is solved
+Copper loss enters the winding node — including while **holding** (τ ≠ 0,
+ω = 0). This matters most for the G1: quasi-direct-drive joints have no
+self-locking reduction, so merely standing in a crouch burns copper in the
+hips and knees continuously — the physics behind humanoids running warm at
+standstill. Gear and iron losses enter the case node. The 2-node network is solved
 in closed form (exact two-exponential response; gates verify it against
 brute-force integration to <1e-3 K).
 
@@ -90,20 +91,20 @@ spreads each deterministic L10-style life:
 
 ## Thermal scaling from the Paderborn anchor
 
-FANUC joint motors: copper mass fraction 0.119 (measured on the Paderborn
-machine), `C_w = m_cu·385`, `C_case = (m − m_cu)·460`,
+Joint motors on both robots: copper mass fraction 0.119 (measured on the
+Paderborn machine), `C_w = m_cu·385`, `C_case = (m − m_cu)·460`,
 `R_wc = 0.045 K/W · (m/30.2 kg)^(−2/3)` (identified value, area-scaled),
-`R_case→ambient = 1/(h_eff·A)` with `A ∝ m^(2/3)` and `h_eff = 25 W/m²K`
-(casting-coupled, ESTIMATED). SO-101 servo values are physics-derived from
-datasheet mass/size and replaceable by measurement via
-`src/so101_calibrate.py`.
+`R_case→ambient = 1/(h_eff·A)` with `A ∝ m^(2/3)` (h_eff 25 W/m²K FANUC
+casting; 30 W/m²K and a wider area coefficient for G1 QDD modules, whose
+whole housing is the heatsink — both ESTIMATED). G1 motor masses scale with
+the URDF effort limit (~14 g per N·m, bracketed by the URDF link masses).
 
 ## What would falsify / improve this
 
-1. **Log a real SO-101** (free, 40 min): `so101_calibrate.py` replaces the
-   ESTIMATED servo thermal parameters with measured ones from the arm's own
-   telemetry.
-2. A torque-transducer measurement of any joint would test the inverse
+1. **Log a real G1** (free): unitree_sdk2 exposes per-joint temperature and
+   current; one standing session plus one carry session would calibrate the
+   QDD thermal split and copper coefficient directly.
+2. A torque-transducer measurement of any joint would test the quasi-static
    dynamics directly.
 3. Any maintenance log with joint-replacement hours for an M-10-class robot
    would test the life predictions at their weakest point — absolute level

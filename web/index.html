@@ -3,135 +3,153 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Joint Failure Explorer</title>
+<title>Thermal Explorer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2213%22>🦾</text></svg>">
 <style>
+  /* Bench-instrument chrome: light cool-gray shell, white panels, one
+     instrument-blue accent, a dark scope inset for the robot view. Single
+     deliberate theme; every surface and color painted explicitly. */
   :root{
-    --page:#0d0d0d; --surface:#1a1a19; --panel:#161615; --line:#2c2c2a;
-    --ink:#ffffff; --ink2:#c3c2b7; --muted:#898781; --axis:#383835;
-    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#9085e9;
-    --good:#0ca30c; --warn:#fab219; --serious:#ec835a; --crit:#d03b3b;
-    --accent:#3987e5;
+    --chrome:#e8eaed; --panel:#ffffff; --panel2:#f4f6f8; --ink:#1a1d21;
+    --muted:#667080; --hair:#d3d8de; --hair2:#e7eaee; --accent:#0d5fa6;
+    --accent-soft:#e3eef8; --scope:#16181a; --scope-ink:#c9ced4;
+    --good:#0ca30c; --good-text:#0a6b0a; --warning:#8a5a00; --serious:#a34a22; --critical:#b32c2c;
+    --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#4a3aa7;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
   }
-  *{box-sizing:border-box; margin:0; padding:0}
-  html,body{background:var(--page); color:var(--ink);
-    font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace; font-size:13px}
-  body{min-height:100vh}
-  .hd{padding:14px 20px 10px; border-bottom:1px solid var(--line)}
-  .hd h1{font-size:15px; letter-spacing:.18em; font-weight:700}
-  .hd h1 span{color:var(--muted)}
-  .hd .sub{color:var(--muted); font-size:11px; margin-top:3px; letter-spacing:.05em}
-  .controls{display:flex; gap:26px; flex-wrap:wrap; padding:12px 20px; border-bottom:1px solid var(--line); align-items:flex-start}
-  .ctl label{display:block; color:var(--muted); font-size:10px; letter-spacing:.15em; margin-bottom:6px}
-  .seg{display:flex; border:1px solid var(--axis); border-radius:4px; overflow:hidden}
-  .seg button{background:none; border:none; color:var(--ink2); font:inherit; font-size:11px;
-    padding:6px 12px; cursor:pointer; border-right:1px solid var(--axis); letter-spacing:.03em}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{background:var(--chrome)}
+  body{background:var(--chrome); color:var(--ink); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh}
+  .appbar{display:flex; align-items:center; gap:14px; padding:10px 18px; background:var(--panel);
+    border-bottom:1px solid var(--hair)}
+  .wordmark{display:flex; flex-direction:column; line-height:1.15; margin-right:8px}
+  .wordmark .eyebrow{font-size:10px; color:var(--muted); letter-spacing:.08em; text-transform:uppercase}
+  .wordmark .name{font-size:16px; font-weight:650}
+  .appbar .spacer{flex:1}
+  .robotpick{display:flex; border:1px solid var(--hair); border-radius:6px; overflow:hidden; background:var(--panel2)}
+  .robotpick button{border:none; background:none; font:inherit; font-size:13px; padding:7px 14px;
+    color:var(--muted); cursor:pointer; border-right:1px solid var(--hair)}
+  .robotpick button:last-child{border-right:none}
+  .robotpick button.on{background:var(--panel); color:var(--ink); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent)}
+  .settings{display:flex; gap:12px; flex-wrap:wrap; padding:12px 18px; align-items:stretch}
+  .field{background:var(--panel); border:1px solid var(--hair); border-radius:6px; padding:9px 12px}
+  .field > label{display:block; font-size:11.5px; color:var(--muted); margin-bottom:6px}
+  .seg{display:flex; background:var(--panel2); border:1px solid var(--hair); border-radius:5px; overflow:hidden}
+  .seg button{border:none; background:none; font:inherit; font-size:13px; padding:6px 12px; color:var(--muted);
+    cursor:pointer; border-right:1px solid var(--hair)}
   .seg button:last-child{border-right:none}
-  .seg button.on{background:#24303f; color:#bcd7f7}
-  .slider-wrap{min-width:290px; flex:1; max-width:430px}
-  .slider-top{display:flex; justify-content:space-between; align-items:baseline}
-  .slider-top b{font-size:15px}
-  input[type=range]{width:100%; accent-color:var(--accent); height:22px}
-  .pl-note{font-size:10px; margin-top:2px; letter-spacing:.04em}
-  .pl-note.ok{color:var(--good)} .pl-note.warn{color:var(--warn)} .pl-note.bad{color:var(--serious)}
-  .main{display:grid; grid-template-columns:minmax(380px,46%) 1fr; gap:0; min-height:calc(100vh - 130px)}
-  .left{border-right:1px solid var(--line); position:relative; display:flex; flex-direction:column}
-  #armWrap{flex:1; position:relative; min-height:420px}
-  #arm{width:100%; height:100%; display:block}
-  .legend-temp{position:absolute; left:14px; bottom:14px; background:rgba(13,13,13,.85);
-    border:1px solid var(--line); border-radius:4px; padding:8px 12px; font-size:10px}
-  .legend-temp .bar{width:170px; height:8px; border-radius:4px; margin:6px 0 4px;
+  .seg button.on{background:var(--accent); color:#fff}
+  .seg button:focus-visible,.robotpick button:focus-visible,.tabs button:focus-visible,button:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+  .payload{flex:1; min-width:300px; max-width:460px}
+  .payload .row{display:flex; justify-content:space-between; align-items:baseline}
+  .payload .val{font:600 16px var(--mono)}
+  .payload .map{font-size:11.5px; color:var(--muted)}
+  input[type=range]{width:100%; accent-color:var(--accent); height:20px}
+  .pl-note{font-size:12px; margin-top:2px}
+  .pl-note.ok{color:var(--good-text)} .pl-note.warn{color:var(--warning)} .pl-note.bad{color:var(--serious)}
+  .main{display:grid; grid-template-columns:minmax(400px,45%) 1fr; gap:12px; padding:0 18px 18px; align-items:start}
+  .scopecard{background:var(--panel); border:1px solid var(--hair); border-radius:6px; padding:10px; display:flex; flex-direction:column}
+  .scopewrap{position:relative; height:clamp(430px, calc(100vh - 330px), 660px); background:var(--scope); border-radius:5px; overflow:hidden;
+    box-shadow:inset 0 1px 8px rgba(0,0,0,.5)}
+  #scope{width:100%; height:100%; display:block}
+  .scope-legend{position:absolute; left:12px; bottom:12px; color:var(--scope-ink); font-size:11px}
+  .scope-legend .bar{width:150px; height:7px; border-radius:4px; margin:5px 0 3px;
     background:linear-gradient(90deg,#3987e5,#199e70,#c98500,#ec835a,#d03b3b)}
-  .legend-temp .lab{display:flex; justify-content:space-between; color:var(--muted)}
-  .clock{position:absolute; right:14px; bottom:14px; background:rgba(13,13,13,.85);
-    border:1px solid var(--line); border-radius:4px; padding:10px 12px; width:250px}
-  .clock .t{font-size:19px; text-align:right; letter-spacing:.06em}
-  .clock label{color:var(--muted); font-size:9px; letter-spacing:.15em}
-  .clock .btns{display:flex; gap:6px; margin-top:6px}
-  .clock button{flex:1; background:none; border:1px solid var(--axis); color:var(--ink2);
-    font:inherit; font-size:10px; padding:4px 0; cursor:pointer; border-radius:3px}
-  .clock button:hover{border-color:var(--accent); color:#bcd7f7}
-  .alerts{position:absolute; top:12px; left:14px; right:14px; display:flex; flex-direction:column; gap:5px}
-  .alert{font-size:10px; letter-spacing:.05em; padding:5px 9px; border-radius:3px; border:1px solid}
-  .alert.crit{color:#f4b8b8; border-color:var(--crit); background:rgba(208,59,59,.12)}
-  .alert.warn{color:#ffe2a6; border-color:var(--warn); background:rgba(250,178,25,.08)}
-  .right{display:flex; flex-direction:column; min-width:0}
-  .tabs{display:flex; border-bottom:1px solid var(--line)}
-  .tabs button{background:none; border:none; color:var(--muted); font:inherit; font-size:11px;
-    letter-spacing:.14em; padding:11px 18px; cursor:pointer; border-bottom:2px solid transparent}
-  .tabs button.on{color:var(--ink); border-bottom-color:var(--accent)}
-  .tabbody{padding:16px 20px; overflow-y:auto; flex:1}
-  h3{font-size:10px; color:var(--muted); letter-spacing:.16em; margin:18px 0 8px; font-weight:600}
+  .scope-legend .lab{display:flex; justify-content:space-between; font-family:var(--mono); font-size:10px; opacity:.8}
+  .alerts{position:absolute; top:10px; left:12px; right:12px; display:flex; flex-direction:column; gap:5px}
+  .alert{font-size:11.5px; padding:5px 9px; border-radius:4px; display:flex; gap:6px; align-items:center}
+  .alert.crit{color:#ffd9d9; background:rgba(179,44,44,.28); border:1px solid rgba(227,110,110,.5)}
+  .alert.warn{color:#ffe9bd; background:rgba(170,110,0,.22); border:1px solid rgba(230,180,80,.45)}
+  .timebox{display:flex; gap:12px; align-items:center; margin-top:10px; flex-wrap:wrap}
+  .timebox .readout{font:600 17px var(--mono); min-width:84px; text-align:right}
+  .timebox label{font-size:11.5px; color:var(--muted)}
+  .timebox input[type=range]{flex:1; min-width:140px}
+  .timebox .jumps{display:flex; gap:5px}
+  .timebox .jumps button, .timebox #playBtn{border:1px solid var(--hair); background:var(--panel2); color:var(--ink);
+    font:inherit; font-size:12px; padding:4px 9px; border-radius:4px; cursor:pointer}
+  .timebox .jumps button:hover, .timebox #playBtn:hover{border-color:var(--accent); color:var(--accent)}
+  .datacard{background:var(--panel); border:1px solid var(--hair); border-radius:6px; display:flex; flex-direction:column; min-width:0; max-height:calc(100vh - 240px); min-height:560px}
+  .tabs{display:flex; border-bottom:1px solid var(--hair); padding:0 8px}
+  .tabs button{border:none; background:none; font:inherit; font-size:13.5px; padding:11px 14px; color:var(--muted);
+    cursor:pointer; border-bottom:2px solid transparent}
+  .tabs button.on{color:var(--ink); font-weight:600; border-bottom-color:var(--accent)}
+  .tabbody{padding:14px 16px; overflow:auto; flex:1; min-height:0}
+  h3{font-size:12px; color:var(--muted); font-weight:600; margin:16px 0 8px}
   h3:first-child{margin-top:0}
-  .cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:10px}
-  .card{background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:10px 12px}
-  .card .jn{display:flex; align-items:center; gap:7px; font-size:12px; margin-bottom:6px}
-  .dot{width:9px; height:9px; border-radius:50%; flex:none}
-  .kv{display:flex; justify-content:space-between; font-size:10.5px; color:var(--ink2); padding:1.5px 0}
-  .kv .k{color:var(--muted)}
-  .bar-row{margin-top:6px}
-  .bar-bg{height:6px; background:var(--axis); border-radius:3px; overflow:hidden}
-  .bar-fg{height:100%; border-radius:3px}
-  .tag{font-size:9px; padding:1px 6px; border-radius:3px; border:1px solid; letter-spacing:.08em}
-  .tag.dead{color:#f4b8b8; border-color:var(--crit)}
-  .tag.warn{color:#ffe2a6; border-color:var(--warn)}
-  .tag.ok{color:#9fd89f; border-color:var(--good)}
-  canvas.chart{width:100%; display:block; background:var(--surface); border:1px solid var(--line); border-radius:5px}
-  table{width:100%; border-collapse:collapse; font-size:10.5px}
-  th{color:var(--muted); text-align:right; font-weight:600; letter-spacing:.06em; padding:5px 8px; border-bottom:1px solid var(--line); white-space:nowrap}
-  td{color:var(--ink2); text-align:right; padding:4px 8px; border-bottom:1px solid #222220;
-     font-variant-numeric:tabular-nums; white-space:nowrap}
+  table{width:100%; border-collapse:collapse; font-size:12.5px}
+  th{color:var(--muted); font-weight:600; text-align:right; padding:6px 8px; border-bottom:1px solid var(--hair); white-space:nowrap}
+  td{text-align:right; padding:5px 8px; border-bottom:1px solid var(--hair2); font-variant-numeric:tabular-nums; white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
-  .dl{display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap}
-  .dl button{background:none; border:1px solid var(--accent); color:#bcd7f7; font:inherit;
-    font-size:10.5px; letter-spacing:.08em; padding:7px 13px; cursor:pointer; border-radius:3px}
-  .note{color:var(--muted); font-size:10.5px; line-height:1.55; margin:8px 0}
-  .note b{color:var(--ink2)}
-  .prov{font-size:10.5px; line-height:1.6; color:var(--ink2)}
-  .prov .src{color:var(--s3)} .prov .est{color:var(--s4)}
-  .tooltip{position:fixed; pointer-events:none; background:#0d0d0dee; border:1px solid var(--axis);
-    border-radius:4px; padding:6px 9px; font-size:10px; z-index:40; display:none; line-height:1.5}
-  @media (max-width:900px){ .main{grid-template-columns:1fr} .left{min-height:440px; border-right:none; border-bottom:1px solid var(--line)} }
+  tr.grouphead td{background:var(--panel2); color:var(--muted); font-size:11.5px; font-weight:600; text-align:left}
+  .dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:baseline}
+  .chip{display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:10px}
+  .chip.ok{color:var(--good-text); background:#e4f4e4}
+  .chip.warn{color:var(--warning); background:#fdf1d8}
+  .chip.trip{color:var(--serious); background:#fbe7dd}
+  .chip.dead{color:#fff; background:var(--critical)}
+  .minibar{display:inline-block; width:74px; height:7px; background:var(--hair2); border-radius:4px; overflow:hidden; vertical-align:middle}
+  .minibar i{display:block; height:100%; border-radius:4px}
+  canvas.chart{width:100%; display:block; background:var(--panel); border:1px solid var(--hair); border-radius:5px}
+  .legendrow{display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin:6px 2px}
+  .legendrow span{display:flex; align-items:center; gap:5px}
+  .note{color:var(--muted); font-size:12.5px; line-height:1.55; margin:8px 0; max-width:70ch}
+  .note b{color:var(--ink)}
+  .dlrow{display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap}
+  .dlrow button{border:1px solid var(--accent); background:var(--accent-soft); color:var(--accent);
+    font:inherit; font-size:12.5px; padding:6px 12px; border-radius:5px; cursor:pointer}
+  .prov{font-size:12.5px; line-height:1.62; max-width:75ch}
+  .prov .src{color:#0a6b4b; font-weight:600} .prov .est{color:var(--warning); font-weight:600}
+  .kv{display:flex; justify-content:space-between; padding:2px 0; font-size:12.5px}
+  .kv .k{color:var(--muted)}
+  .tooltip{position:fixed; pointer-events:none; background:#fff; color:var(--ink); border:1px solid var(--hair);
+    box-shadow:0 3px 14px rgba(20,30,40,.14); border-radius:5px; padding:7px 10px; font-size:11.5px; z-index:40;
+    display:none; line-height:1.5; font-variant-numeric:tabular-nums}
+  @media (max-width:960px){ .main{grid-template-columns:1fr} .scopewrap{min-height:420px} }
+  @media (prefers-reduced-motion:reduce){ .anim{animation:none} }
 </style>
 </head>
 <body>
-<div class="hd">
-  <h1>THERMALWORLDMODEL <span>·</span> JOINT FAILURE EXPLORER</h1>
-  <div class="sub" id="subtitle">Per-joint electricity → heat → time-to-failure · physics anchored to measured data</div>
+<div class="appbar">
+  <div class="wordmark">
+    <span class="eyebrow">thermalworldmodel</span>
+    <span class="name">Thermal Explorer</span>
+  </div>
+  <span style="color:var(--muted);font-size:12.5px">Per-joint electricity → heat → time-to-failure</span>
+  <div class="spacer"></div>
+  <div class="robotpick" id="robotPick"></div>
 </div>
 
-<div class="controls">
-  <div class="ctl"><label>TASK</label><div class="seg" id="segTask"></div></div>
-  <div class="ctl slider-wrap"><label>PAYLOAD CARRIED (FACTORY FRAMING)</label>
-    <div class="slider-top"><span id="plMapped" style="color:var(--muted);font-size:10px"></span><b id="plVal">10.0 kg</b></div>
-    <input type="range" id="plSlider" min="0" max="48" step="0.2" value="10">
+<div class="settings">
+  <div class="field"><label for="segTask">Task</label><div class="seg" id="segTask"></div></div>
+  <div class="field payload"><label>Payload carried</label>
+    <div class="row"><span class="map" id="plMapped"></span><span class="val" id="plVal">6.0 kg</span></div>
+    <input type="range" id="plSlider" min="0" max="48" step="0.2" value="6" aria-label="Payload carried, kg">
     <div class="pl-note ok" id="plNote"></div>
   </div>
-  <div class="ctl"><label>ROBOT</label><div class="seg" id="segRobot"></div></div>
-  <div class="ctl"><label>AMBIENT</label>
-    <div class="seg" id="segAmb"></div>
-  </div>
+  <div class="field"><label for="segAmb">Ambient</label><div class="seg" id="segAmb"></div></div>
 </div>
 
 <div class="main">
-  <div class="left">
-    <div id="armWrap">
-      <canvas id="arm"></canvas>
+  <div class="scopecard">
+    <div class="scopewrap">
+      <canvas id="scope"></canvas>
       <div class="alerts" id="alerts"></div>
-      <div class="legend-temp"><div style="letter-spacing:.12em;color:var(--ink2)">WINDING TEMPERATURE</div>
-        <div class="bar"></div><div class="lab"><span id="lgA">25°C</span><span id="lgW">warn</span><span id="lgC">crit</span></div></div>
-      <div class="clock">
-        <label>ELAPSED DUTY</label><div class="t" id="clock">0 h</div>
-        <input type="range" id="tSlider" min="0" max="1000" value="180">
-        <div class="btns">
-          <button id="playBtn">PLAY</button>
-          <button data-jump="0.5">30 MIN</button><button data-jump="8">8 H</button>
-          <button data-jump="720">1 MO</button><button data-jump="8760">1 Y</button><button data-jump="43800">5 Y</button>
-        </div>
+      <div class="scope-legend">Winding temperature
+        <div class="bar"></div><div class="lab"><span id="lgA">25 °C</span><span id="lgW"></span><span id="lgC"></span></div>
+      </div>
+    </div>
+    <div class="timebox">
+      <label for="tSlider">Elapsed duty</label>
+      <span class="readout" id="clock">1.0 h</span>
+      <input type="range" id="tSlider" min="0" max="1000" value="180" aria-label="Elapsed duty time">
+      <button id="playBtn">Play</button>
+      <div class="jumps">
+        <button data-jump="0.5">30 min</button><button data-jump="8">8 h</button>
+        <button data-jump="720">1 mo</button><button data-jump="8760">1 y</button><button data-jump="43800">5 y</button>
       </div>
     </div>
   </div>
-  <div class="right">
+  <div class="datacard">
     <div class="tabs" id="tabs"></div>
     <div class="tabbody" id="tabbody"></div>
   </div>
@@ -141,25 +159,24 @@
 <script>
 'use strict';
 const $=q=>document.querySelector(q);
-const SERIES=['#3987e5','#d95926','#199e70','#c98500','#d55181','#9085e9']; // validated 6-slot order, dark surface
+const SERIES=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#4a3aa7'];
 const AMBIENTS=[15,25,35,45];
-let D=null;                       // data.json
-let S={robot:'fanuc_m10id12', action:'palletize_heavy', payload:10, ambient:25, t_h:1.0, tab:'JOINTS', playing:false};
-let CACHE=null;                   // physics result for current (robot,action,payload,ambient)
+let D=null;
+let S={robot:'unitree_g1', action:'carton_pick_place', payload:6, ambient:25, t_h:1.0, tab:'Joints', playing:false};
+let CACHE=null, SUST=null;
 
-/* ---------- physics (JS port — mirrors src/*.py exactly) ---------- */
+/* ---------------- physics (JS port of src/*.py) ---------------- */
 function powerMean(tau,p){let s=0;for(const x of tau)s+=Math.pow(Math.abs(x),p);return Math.pow(s/tau.length,1/p);}
 function greaseAccel(T,base,halve){return Math.pow(2,Math.max(0,T-base)/halve);}
-
 function jointTau(dy,ji,m){const n=dy.t.length,out=new Array(n);
   for(let i=0;i<n;i++)out[i]=dy.tau_base[i][ji]+m*dy.tau_perkg[i][ji];return out;}
 
-function losses(act,tau,w){ // returns cycle-avg [P_w,P_case,P_elec]
+function losses(act,tau,w,cal){
   const n=tau.length;let Pw=0,Pc=0,Pe=0;
-  if(act.kind==='servo'){
-    for(let i=0;i<n;i++){const I=Math.abs(tau[i])/act.kt_out+act.I_noload;
-      const pcu=I*I*act.R_ohm, pm=Math.abs(tau[i]*w[i]), pg=pm*(1-act.gear_eff)/act.gear_eff;
-      Pw+=pcu;Pc+=pg;Pe+=pcu+pm/act.gear_eff;}
+  if(act.kind==='qdd'){
+    for(let i=0;i<n;i++){const pcu=cal*act.copper_coeff*tau[i]*tau[i]/act.peak_torque;
+      const pm=Math.abs(tau[i]*w[i]);
+      Pw+=pcu;Pc+=pm*0.06;Pe+=pm/act.drive_eff+pcu;}
   }else{
     const whalf=0.5*act.w_max, Plr=act.rated_torque*whalf*(1-act.eta_motor)/act.eta_motor;
     for(let i=0;i<n;i++){const pm=Math.abs(tau[i]*w[i]), pg=pm*(1-act.eta_gear)/act.eta_gear;
@@ -169,15 +186,14 @@ function losses(act,tau,w){ // returns cycle-avg [P_w,P_case,P_elec]
   return [Pw/n,Pc/n,Pe/n];
 }
 function steady(act,Pw,Pc,Ta){const Tc=Ta+(Pw+Pc)*act.R_ca;return [Tc+Pw*act.R_wc,Tc];}
-function eig2(act){ // A = [[a,b],[c,d]] for the 2-node network
+function eig2(act){
   const a=-1/(act.C_w*act.R_wc), b=1/(act.C_w*act.R_wc);
   const c=1/(act.C_c*act.R_wc), d=-(1/(act.C_c*act.R_wc)+1/(act.C_c*act.R_ca));
   const tr=a+d, det=a*d-b*c, s=Math.sqrt(Math.max(tr*tr-4*det,0));
   const l1=(tr+s)/2, l2=(tr-s)/2;
-  const v1=[b,l1-a], v2=[b,l2-a];
-  return {l1,l2,v1,v2};
+  return {l1,l2,v1:[b,l1-a],v2:[b,l2-a]};
 }
-function transient(act,Pw,Pc,Ta,ts){ // exact 2-exponential response from ambient
+function transient(act,Pw,Pc,Ta,ts){
   const [Twss,Tcss]=steady(act,Pw,Pc,Ta), e=eig2(act);
   const x0=[Ta-Twss,Ta-Tcss];
   const det=e.v1[0]*e.v2[1]-e.v2[0]*e.v1[1];
@@ -185,7 +201,7 @@ function transient(act,Pw,Pc,Ta,ts){ // exact 2-exponential response from ambien
   return ts.map(t=>{const g1=c1*Math.exp(e.l1*t), g2=c2*Math.exp(e.l2*t);
     return [Twss+g1*e.v1[0]+g2*e.v2[0], Tcss+g1*e.v1[1]+g2*e.v2[1]];});
 }
-function modeLives(act,tau,w,TwD,TcD){ // deterministic L10-style lives (h)
+function modeLives(act,tau,w,TwD,TcD){
   const f=act.fail, lives={};
   const ga=greaseAccel(TcD,f.grease_base,f.grease_halve_K);
   const Tm=powerMean(tau,f.gear_p);
@@ -198,9 +214,6 @@ function modeLives(act,tau,w,TwD,TcD){ // deterministic L10-style lives (h)
   const Nb=Math.min(f.brg_wref/Math.max(wm,1e-3),50);
   lives.bearing=f.brg_Lref*Nb*Math.pow(f.brg_Tref/Math.max(Tm3,1e-9),3)/ga;
   lives.winding=f.wind_Lref*Math.pow(2,(f.wind_Tclass-TwD)/f.wind_halve_K);
-  if(f.brush_Lref){let Ir=0;for(const x of tau){const I=Math.abs(x)/act.kt_out+act.I_noload;Ir+=I*I;}
-    Ir=Math.sqrt(Ir/tau.length);
-    lives.brush=f.brush_Lref*Math.min(f.brush_Iref/Math.max(Ir,1e-6),3)*Math.min(f.brush_wref/Math.max(wm,1e-3),3);}
   if(f.enc_mtbf)lives.encoder=f.enc_mtbf;
   return lives;
 }
@@ -212,7 +225,7 @@ function evaluate(rk,ak,payload,ambient){
   const m=R.payload_mode==='absolute'?payload:payload/R.payload_ref*R.payload_rated;
   const joints=R.joints.map((jn,ji)=>{
     const act=R.act[jn], tau=jointTau(dy,ji,m), w=dy.omega.map(r=>r[ji]);
-    const [Pw,Pc,Pe]=losses(act,tau,w);
+    const [Pw,Pc,Pe]=losses(act,tau,w,R.cal);
     const [Twss,Tcss]=steady(act,Pw,Pc,ambient);
     const TwD=Math.min(Twss,act.T_crit), TcD=Math.min(Tcss,act.T_crit-5);
     const lives=modeLives(act,tau,w,TwD,TcD);
@@ -221,44 +234,41 @@ function evaluate(rk,ak,payload,ambient){
     const life=1/rate, wb=weibull(life,act.fail.weibull_beta);
     let peak=0,rms=0;for(const x of tau){peak=Math.max(peak,Math.abs(x));rms+=x*x;}
     rms=Math.sqrt(rms/tau.length);
-    // time to trip (h) if steady exceeds crit
     let trip=null;
-    if(Twss>act.T_crit){const ts=[];for(let i=0;i<300;i++)ts.push(Math.pow(10,Math.log10(1)+i/299*Math.log10(86400)));
+    if(Twss>act.T_crit){const ts=[];for(let i=0;i<240;i++)ts.push(Math.pow(10,i/239*Math.log10(86400)));
       const tr=transient(act,Pw,Pc,ambient,ts);
       for(let i=0;i<ts.length;i++)if(tr[i][0]>=act.T_crit){trip=ts[i]/3600;break;}}
     return {jn,act,tau,w,Pw,Pc,Pe,Twss,Tcss,lives,life,first,wb,
       rms,peak,cubic:powerMean(tau,act.fail.gear_p),
-      overT:Twss>act.T_crit, overQ:peak>act.peak_torque, trip};
+      overT:Twss>act.T_crit, overQ:peak>act.peak_torque, trip,
+      group:R.groups?R.groups[jn]:jn};
   });
   let total=R.overhead_W;for(const j of joints)total+=j.Pe;
   return {rk,ak,m,payload,ambient,joints,total,dy};
 }
 function tempsAt(res,t_h){const ts=[Math.max(t_h,1e-4)*3600];
   return res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,ts)[0]);}
-function damageAt(j,t_h){const d={};for(const[k,L]of Object.entries(j.lives))d[k]=Math.min(1,t_h/L);
-  d.total=Math.min(1,t_h/j.life);return d;}
+function damageAt(j,t_h){return Math.min(1,t_h/j.life);}
 function sustainable(rk,ak,ambient){
-  const R=D.robots[rk];
-  const okT=p=>{const r=evaluate(rk,ak,p,ambient);
-    return r.joints.every(j=>!j.overT && j.cubic<=j.act.rated_torque*1.15);};
+  const okT=p=>evaluate(rk,ak,p,ambient).joints.every(j=>!j.overT && j.cubic<=j.act.rated_torque*1.15);
   const okQ=p=>evaluate(rk,ak,p,ambient).joints.every(j=>!j.overQ);
   const bis=ok=>{if(!ok(0.01))return 0;let lo=0,hi=120;
-    for(let i=0;i<24;i++){const mid=(lo+hi)/2; if(ok(mid))lo=mid;else hi=mid;}return lo;};
+    for(let i=0;i<22;i++){const mid=(lo+hi)/2; if(ok(mid))lo=mid;else hi=mid;}return lo;};
   return [bis(okT),bis(okQ)];
 }
-/* surrogate forward pass */
 function surrogate(rk,ak,payload,ambient,t_h){
-  const s=D.surrogate,x=[rk==='fanuc_m10id12'?1:0,0,0,0,payload/48,(ambient-25)/20,(Math.log10(Math.max(t_h,1e-2))+2)/6];
-  x[1+s.actions.indexOf(ak)]=1;
+  const s=D.surrogate, net=s.nets[rk];
+  const x=[0,0,0,payload/48,(ambient-25)/20,(Math.log10(Math.max(t_h,1e-2))+2)/6];
+  x[s.actions.indexOf(ak)]=1;
   let h=x;
-  for(let l=0;l<s.W.length;l++){const W=s.W[l],b=s.b[l],o=new Array(b.length).fill(0);
+  for(let l=0;l<net.W.length;l++){const W=net.W[l],b=net.b[l],o=new Array(b.length).fill(0);
     for(let jj=0;jj<b.length;jj++){let a=b[jj];for(let ii=0;ii<h.length;ii++)a+=h[ii]*W[ii][jj];
-      o[jj]=l<s.W.length-1?Math.tanh(a):a;}
+      o[jj]=l<net.W.length-1?Math.tanh(a):a;}
     h=o;}
-  return h; // 18 outputs
+  return h;
 }
 
-/* ---------- formatting ---------- */
+/* ---------------- formatting ---------------- */
 function fmtDur(h){if(h<1/60)return (h*3600).toFixed(0)+' s';
   if(h<1)return (h*60).toFixed(0)+' min';
   if(h<48)return h.toFixed(1)+' h';
@@ -266,166 +276,246 @@ function fmtDur(h){if(h<1/60)return (h*3600).toFixed(0)+' s';
   if(h<8760*2)return (h/730.5).toFixed(1)+' mo';
   return (h/8760).toFixed(1)+' y';}
 function fmtLife(h){return !isFinite(h)?'—':fmtDur(h);}
-function tempColor(T,warn,crit){ // blue → aqua → yellow → serious → crit
+function tempColor(T,crit,amb){
   const stops=[[0,'#3987e5'],[0.45,'#199e70'],[0.7,'#c98500'],[0.88,'#ec835a'],[1,'#d03b3b']];
-  const x=Math.max(0,Math.min(1,(T-25)/(crit-25)));
+  const x=Math.max(0,Math.min(1,(T-amb)/(crit-amb)));
   for(let i=1;i<stops.length;i++)if(x<=stops[i][0]){
     const [x0,c0]=stops[i-1],[x1,c1]=stops[i],f=(x-x0)/(x1-x0);
     const p=h=>parseInt(h,16), c=(a,b)=>Math.round(p(a)+f*(p(b)-p(a)));
     return `rgb(${c(c0.slice(1,3),c1.slice(1,3))},${c(c0.slice(3,5),c1.slice(3,5))},${c(c0.slice(5,7),c1.slice(5,7))})`;}
   return '#d03b3b';}
-const T_MIN_H=1/60, T_MAX_H=87600; // 1 min .. 10 years, log slider
+const T_MIN_H=1/60, T_MAX_H=87600;
 function sliderToTime(v){return T_MIN_H*Math.pow(T_MAX_H/T_MIN_H,v/1000);}
 function timeToSlider(h){return 1000*Math.log(h/T_MIN_H)/Math.log(T_MAX_H/T_MIN_H);}
 
-/* ---------- controls ---------- */
+/* ---------------- controls ---------------- */
 function seg(el,items,cur,cb){el.innerHTML='';
   for(const[k,label]of items){const b=document.createElement('button');
     b.textContent=label;if(k===cur)b.classList.add('on');
-    b.onclick=()=>{cb(k);};el.appendChild(b);}}
+    b.onclick=()=>cb(k);el.appendChild(b);}}
 function refreshControls(){
+  seg($('#robotPick'),[['unitree_g1','Unitree G1'],['fanuc_m10id12','FANUC M-10iD/12']],S.robot,k=>{S.robot=k;update();});
   seg($('#segTask'),Object.entries(D.actions).map(([k,a])=>[k,a.label.split(' (')[0]]),S.action,k=>{S.action=k;update();});
-  seg($('#segRobot'),[['so101','SO-101'],['fanuc_m10id12','FANUC M-10iD/12']],S.robot,k=>{S.robot=k;update();});
-  seg($('#segAmb'),AMBIENTS.map(a=>[String(a),a+'°C']),String(S.ambient),k=>{S.ambient=+k;update();});
+  seg($('#segAmb'),AMBIENTS.map(a=>[String(a),a+' °C']),String(S.ambient),k=>{S.ambient=+k;update();});
 }
 
-/* ---------- arm drawing ---------- */
-let animFrame=0;
-function drawArm(){
-  const cv=$('#arm'),wrap=$('#armWrap');
-  cv.width=wrap.clientWidth*devicePixelRatio; cv.height=wrap.clientHeight*devicePixelRatio;
-  const ctx=cv.getContext('2d'); ctx.scale(devicePixelRatio,devicePixelRatio);
+/* ---------------- scope drawing ---------------- */
+let animFrame=0, jointHits=[];
+function drawScope(){
+  const cv=$('#scope'),wrap=cv.parentElement;
   const W=wrap.clientWidth,H=wrap.clientHeight;
+  cv.width=W*devicePixelRatio; cv.height=H*devicePixelRatio;
+  const ctx=cv.getContext('2d'); ctx.scale(devicePixelRatio,devicePixelRatio);
   ctx.clearRect(0,0,W,H);
-  const R=D.robots[S.robot], g=R.geom, dy=R.duty[S.action];
+  const R=D.robots[S.robot], dy=R.duty[S.action];
   const n=dy.t.length, fi=animFrame%n;
-  const a2=dy.a2[fi],a3=dy.a3[fi],a5=dy.a5[fi];
-  const reach=g.reach+ (g.base_h||0);
-  const sc=Math.min(W,H)*0.72/reach, ox=W*0.42, oy=H*0.80;
-  const P=(x,y)=>[ox+x*sc,oy-y*sc];
-  const sh_off=g.sh_off||0;
-  const base=[0,0], baseTop=[0,g.base_h], sh=[sh_off,g.base_h];
-  const el=[sh[0]+g.L2*Math.cos(a2), sh[1]+g.L2*Math.sin(a2)];
-  const wr=[el[0]+g.L3*Math.cos(a3), el[1]+g.L3*Math.sin(a3)];
-  const rl=[wr[0]+g.L5*Math.cos(a5), wr[1]+g.L5*Math.sin(a5)];
-  const tip=[rl[0]+g.Lg*Math.cos(a5), rl[1]+g.Lg*Math.sin(a5)];
-  // floor
-  ctx.strokeStyle='#2c2c2a';ctx.lineWidth=1;ctx.beginPath();
-  ctx.moveTo(...P(-reach*0.55,0));ctx.lineTo(...P(reach*0.8,0));ctx.stroke();
-  // links
-  ctx.lineCap='round';
-  const seg2=(a,b,w)=>{ctx.strokeStyle='#4a4a47';ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...P(...a));ctx.lineTo(...P(...b));ctx.stroke();};
-  seg2(base,baseTop,10); seg2(baseTop,sh,8); seg2(sh,el,7); seg2(el,wr,5.5); seg2(wr,rl,4); seg2(rl,tip,3);
-  // joints (each motor/actuator covered): order matches R.joints
   const temps=CACHE?tempsAt(CACHE,S.t_h):null;
-  const pos=[baseTop,sh,el,wr,rl,tip];
-  const rad=[9,8.5,7.5,6.5,6,5.5];
-  R.joints.forEach((jn,ji)=>{
-    const [x,y]=P(...pos[ji]);
-    const act=R.act[jn];
+  jointHits=[];
+  ctx.fillStyle='#7d868f';ctx.font='11px '+getComputedStyle(document.body).getPropertyValue('--mono');
+  ctx.textAlign='right';
+  ctx.fillText(R.name+' · cycle '+dy.cycle_s.toFixed(1)+' s · '+(dy.loaded[fi]?'carrying':'empty-handed'),W-12,H-14);
+  ctx.textAlign='left';
+  const dotR=(ji,x,y,r)=>{
+    const act=R.act[R.joints[ji]];
     const T=temps?temps[ji][0]:S.ambient;
-    ctx.beginPath();ctx.arc(x,y,rad[ji],0,7);
-    ctx.fillStyle=tempColor(T,act.T_warn,act.T_crit);ctx.fill();
-    ctx.lineWidth=1.5;
-    const dmg=CACHE?damageAt(CACHE.joints[ji],S.t_h).total:0;
-    ctx.strokeStyle=dmg>=1?'#d03b3b':'rgba(255,255,255,.25)';ctx.stroke();
-    if(dmg>=1){ctx.strokeStyle='#d03b3b';ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.moveTo(x-4,y-4);ctx.lineTo(x+4,y+4);ctx.moveTo(x+4,y-4);ctx.lineTo(x-4,y+4);ctx.stroke();}
-    ctx.fillStyle='#898781';ctx.font='9px ui-monospace,monospace';ctx.textAlign='left';
-    ctx.fillText(jn,x+rad[ji]+4,y+3);
-  });
-  // payload box while loaded
-  if(dy.loaded[fi]){const [x,y]=P(...tip);ctx.fillStyle='#6d6d68';
-    ctx.fillRect(x-7,y+2,14,12);ctx.strokeStyle='#2c2c2a';ctx.strokeRect(x-7,y+2,14,12);}
-  ctx.fillStyle='#52514e';ctx.font='10px ui-monospace,monospace';
-  ctx.fillText(R.name+' · cycle '+dy.cycle_s.toFixed(1)+' s · '+(dy.loaded[fi]?'LOADED':'unloaded'),14,16);
-}
+    ctx.beginPath();ctx.arc(x,y,r,0,7);
+    ctx.fillStyle=tempColor(T,act.T_crit,S.ambient);ctx.fill();
+    const dmg=CACHE?damageAt(CACHE.joints[ji],S.t_h):0;
+    ctx.lineWidth=1.4;ctx.strokeStyle=dmg>=1?'#e05555':'rgba(255,255,255,.3)';ctx.stroke();
+    if(dmg>=1){ctx.strokeStyle='#e05555';ctx.beginPath();
+      ctx.moveTo(x-r*0.7,y-r*0.7);ctx.lineTo(x+r*0.7,y+r*0.7);
+      ctx.moveTo(x+r*0.7,y-r*0.7);ctx.lineTo(x-r*0.7,y+r*0.7);ctx.stroke();}
+    jointHits.push({x,y,r:r+4,ji,T});
+  };
+  const bone=(x1,y1,x2,y2,w)=>{ctx.strokeStyle='#484f56';ctx.lineWidth=w;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
 
-/* ---------- charts ---------- */
+  if(R.kind==='humanoid'){
+    const P=dy.pose, cr=P.crouch[fi], lift=P.lift[fi], waist=P.waist[fi], sway=P.sway[fi];
+    const g=R.geom;
+    const legLen=(g.thigh+g.shin);
+    const stand=legLen*Math.cos(0.28*cr*2.2);        // pelvis height vs crouch
+    const total=legLen+g.torso+0.18;
+    const sc=Math.min(W,H)*0.70/total, ox=W*0.5+sway*10, oy=H*0.90;
+    const X=(x,y)=>[ox+x*sc, oy-y*sc];
+    const hipW=g.hip_width*2.4;                       // exaggerate for legibility
+    const pelvis=[0, stand];
+    const feet=[[-hipW*0.8,0],[hipW*0.8,0]];
+    // knees bow outward with crouch (front view)
+    const jidx=name=>R.joints.indexOf(name);
+    for(const [k,side] of [[0,'left'],[1,'right']]){
+      const sgn=k===0?-1:1;
+      const hip=[sgn*hipW/2, stand];
+      const knee=[sgn*(hipW/2+ (0.10+0.5*cr)*0.35), stand*0.5];
+      const foot=feet[k];
+      bone(...X(...hip),...X(...knee),7); bone(...X(...knee),...X(...foot),6);
+      bone(...X(foot[0]-0.05,foot[1]),...X(foot[0]+0.07,foot[1]),4);
+      // joint clusters
+      dotR(jidx(side+'_hip_pitch'),...X(hip[0],hip[1]),7);
+      dotR(jidx(side+'_hip_roll'),...X(hip[0]+sgn*0.035,hip[1]+0.03),4.5);
+      dotR(jidx(side+'_hip_yaw'),...X(hip[0],hip[1]+0.065),4.5);
+      dotR(jidx(side+'_knee'),...X(...knee),6.5);
+      dotR(jidx(side+'_ankle_pitch'),...X(...foot),5.5);
+      dotR(jidx(side+'_ankle_roll'),...X(foot[0]+sgn*0.05,foot[1]+0.008),4);
+    }
+    bone(...X(-hipW/2,stand),...X(hipW/2,stand),8);   // pelvis bar
+    // torso with waist yaw shown as shoulder-line shear
+    const shY=stand+g.torso;
+    const shear=Math.sin(waist)*0.10;
+    bone(...X(0,stand),...X(shear*0.5,shY),9);
+    dotR(jidx('waist_yaw'),...X(0,stand+0.04),6);
+    const shW=0.34;
+    const shL=[-shW/2+shear, shY], shR=[shW/2+shear*1.6, shY];
+    bone(...X(...shL),...X(...shR),7);
+    // head
+    const hd=X(shear*0.8,shY+0.10);
+    ctx.beginPath();ctx.arc(hd[0],hd[1],10,0,7);ctx.fillStyle='#5a626b';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1.2;ctx.stroke();
+    // arms: lift raises hands from thigh level toward chest; carrying box between hands
+    for(const [k,side,sh] of [[0,'left',shL],[1,'right',shR]]){
+      const sgn=k===0?-1:1;
+      const el=[sh[0]+sgn*0.10, sh[1]-g.upper_arm*Math.cos(lift*0.8)];
+      const hand=[el[0]+sgn*0.02+ -0*(0), el[1]-g.forearm_hand*Math.cos(lift*0.8+0.5)+lift*0.06];
+      bone(...X(...sh),...X(...el),5.5); bone(...X(...el),...X(...hand),4.5);
+      dotR(jidx(side+'_shoulder_pitch'),...X(...sh),6);
+      dotR(jidx(side+'_shoulder_roll'),...X(sh[0]+sgn*0.045,sh[1]-0.03),4.5);
+      dotR(jidx(side+'_shoulder_yaw'),...X(sh[0]+sgn*0.02,sh[1]-0.075),4);
+      dotR(jidx(side+'_elbow'),...X(...el),5);
+      dotR(jidx(side+'_wrist_roll'),...X(...hand),4.5);
+      if(k===1&&dy.loaded[fi]){
+        const hl=X(hand[0]-0.30,hand[1]), c=X(...hand);
+        ctx.fillStyle='#6d6d68';ctx.fillRect(hl[0],hl[1]-8,c[0]-hl[0],18);
+        ctx.strokeStyle='#2c2c2a';ctx.strokeRect(hl[0],hl[1]-8,c[0]-hl[0],18);}
+    }
+    ctx.strokeStyle='#2f3439';ctx.beginPath();ctx.moveTo(W*0.1,oy+2);ctx.lineTo(W*0.9,oy+2);ctx.stroke();
+  }else{
+    const g=R.geom;
+    const a2=dy.a2[fi],a3=dy.a3[fi],a5=dy.a5[fi];
+    const reach=g.reach+(g.base_h||0);
+    const sc=Math.min(W,H)*0.66/reach, ox=W*0.42, oy=H*0.82;
+    const Pt=(x,y)=>[ox+x*sc,oy-y*sc];
+    const sh=[g.sh_off||0,g.base_h];
+    const el=[sh[0]+g.L2*Math.cos(a2), sh[1]+g.L2*Math.sin(a2)];
+    const wr=[el[0]+g.L3*Math.cos(a3), el[1]+g.L3*Math.sin(a3)];
+    const rl=[wr[0]+g.L5*Math.cos(a5), wr[1]+g.L5*Math.sin(a5)];
+    const tip=[rl[0]+g.Lg*Math.cos(a5), rl[1]+g.Lg*Math.sin(a5)];
+    ctx.strokeStyle='#2f3439';ctx.lineWidth=1;ctx.beginPath();
+    ctx.moveTo(...Pt(-reach*0.5,0));ctx.lineTo(...Pt(reach*0.8,0));ctx.stroke();
+    bone(...Pt(0,0),...Pt(0,g.base_h),10); bone(...Pt(0,g.base_h),...Pt(...sh),8);
+    bone(...Pt(...sh),...Pt(...el),7); bone(...Pt(...el),...Pt(...wr),5.5);
+    bone(...Pt(...wr),...Pt(...rl),4); bone(...Pt(...rl),...Pt(...tip),3);
+    const pos=[[0,g.base_h],sh,el,wr,rl,tip], rad=[8.5,8,7,6.5,6,5.5];
+    R.joints.forEach((jn,ji)=>dotR(ji,...Pt(...pos[ji]),rad[ji]));
+    if(dy.loaded[fi]){const [x,y]=Pt(...tip);ctx.fillStyle='#6d6d68';
+      ctx.fillRect(x-7,y+2,14,12);ctx.strokeStyle='#2c2c2a';ctx.strokeRect(x-7,y+2,14,12);}
+    // labels (6 joints: label all)
+    ctx.fillStyle='#8a929a';ctx.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono');
+    R.joints.forEach((jn,ji)=>{const [x,y]=Pt(...pos[ji]);ctx.fillText(jn,x+rad[ji]+4,y+3);});
+  }
+}
+$('#scope').addEventListener('mousemove',e=>{
+  const r=$('#scope').getBoundingClientRect();
+  const mx=e.clientX-r.left,my=e.clientY-r.top;
+  const hit=jointHits.find(h=>(h.x-mx)**2+(h.y-my)**2<=h.r*h.r);
+  const tt=$('#tooltip');
+  if(!hit||!CACHE){tt.style.display='none';return;}
+  const j=CACHE.joints[hit.ji];
+  tt.style.display='block';tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY+10)+'px';
+  tt.innerHTML=`<b>${j.jn}</b><br>winding ${hit.T.toFixed(1)} °C · τ rms ${j.rms.toFixed(1)} N·m<br>`+
+    `median life ${fmtLife(j.wb.med)} · first: ${j.first}<br>damage ${(damageAt(j,S.t_h)*100).toFixed(1)}%`;
+});
+$('#scope').addEventListener('mouseleave',()=>{$('#tooltip').style.display='none';});
+
+/* ---------------- charts ---------------- */
 function chartCanvas(id,hCss){const c=document.getElementById(id);
   const w=c.parentElement.clientWidth-2;c.style.height=hCss+'px';
   c.width=w*devicePixelRatio;c.height=hCss*devicePixelRatio;
   const ctx=c.getContext('2d');ctx.scale(devicePixelRatio,devicePixelRatio);
   return [ctx,w,hCss];}
 
-let heatHover=null;
+function hotSeries(res){ // top 6 hottest joints, in fixed joint order for stable colors
+  const idx=[...res.joints.keys()].sort((a,b)=>res.joints[b].Twss-res.joints[a].Twss).slice(0,6);
+  idx.sort((a,b)=>a-b);
+  return idx;
+}
 function drawHeatChart(){
   if(!document.getElementById('heatChart'))return;
-  const [ctx,W,H]=chartCanvas('heatChart',300);
+  const [ctx,W,H]=chartCanvas('heatChart',290);
   const res=CACHE, R=D.robots[S.robot];
-  const L=54,Rr=14,T=14,B=30, pw=W-L-Rr, ph=H-T-B;
+  const sel=hotSeries(res);
+  const L=48,Rr=14,T=12,B=26, pw=W-L-Rr, ph=H-T-B;
   const tmin=T_MIN_H,tmax=T_MAX_H;
-  const ts=[];for(let i=0;i<140;i++)ts.push(tmin*Math.pow(tmax/tmin,i/139));
-  const series=res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,ts.map(t=>t*3600)).map(x=>x[0]));
-  const crit=Math.max(...res.joints.map(j=>j.act.T_crit));
-  let ymax=crit+15;for(const s of series)for(const v of s)ymax=Math.max(ymax,Math.min(v,crit*1.6)+10);
-  const ymin=Math.min(S.ambient-5,20);
+  const ts=[];for(let i=0;i<130;i++)ts.push(tmin*Math.pow(tmax/tmin,i/129));
+  const series=sel.map(ji=>{const j=res.joints[ji];
+    return transient(j.act,j.Pw,j.Pc,res.ambient,ts.map(t=>t*3600)).map(x=>x[0]);});
+  const crit=Math.max(...sel.map(ji=>res.joints[ji].act.T_crit));
+  let ymax=crit+12;for(const s of series)for(const v of s)ymax=Math.max(ymax,Math.min(v,crit*1.5)+8);
+  const ymin=Math.min(S.ambient-4,20);
   const X=t=>L+pw*Math.log(t/tmin)/Math.log(tmax/tmin);
   const Y=v=>T+ph*(1-(v-ymin)/(ymax-ymin));
-  // grid + y labels
-  ctx.font='9px ui-monospace,monospace';ctx.fillStyle='#898781';ctx.textAlign='right';
-  for(let v=Math.ceil(ymin/25)*25;v<=ymax;v+=25){ctx.strokeStyle='#242422';ctx.beginPath();
-    ctx.moveTo(L,Y(v));ctx.lineTo(W-Rr,Y(v));ctx.stroke();ctx.fillText(v+'°',L-6,Y(v)+3);}
+  ctx.font='10px system-ui';ctx.fillStyle='#8a929a';ctx.textAlign='right';
+  for(let v=Math.ceil(ymin/25)*25;v<=ymax;v+=25){ctx.strokeStyle='#eef0f3';ctx.beginPath();
+    ctx.moveTo(L,Y(v));ctx.lineTo(W-Rr,Y(v));ctx.stroke();ctx.fillText(v+'°',L-5,Y(v)+3);}
   ctx.textAlign='center';
-  for(const[tv,lab]of [[1/60,'1m'],[0.5,'30m'],[8,'8h'],[168,'1w'],[720,'1mo'],[8760,'1y'],[87600,'10y']]){
-    ctx.strokeStyle='#242422';ctx.beginPath();ctx.moveTo(X(tv),T);ctx.lineTo(X(tv),H-B);ctx.stroke();
-    ctx.fillText(lab,X(tv),H-B+14);}
-  // thresholds
-  const warn=res.joints[0].act.T_warn;
+  for(const[tv,lab]of [[1/60,'1 min'],[0.5,'30 min'],[8,'8 h'],[168,'1 wk'],[720,'1 mo'],[8760,'1 y'],[87600,'10 y']]){
+    ctx.strokeStyle='#eef0f3';ctx.beginPath();ctx.moveTo(X(tv),T);ctx.lineTo(X(tv),H-B);ctx.stroke();
+    ctx.fillText(lab,X(tv),H-B+13);}
+  const warn=res.joints[sel[0]].act.T_warn;
   ctx.setLineDash([5,4]);
-  ctx.strokeStyle='#fab219';ctx.beginPath();ctx.moveTo(L,Y(warn));ctx.lineTo(W-Rr,Y(warn));ctx.stroke();
-  ctx.strokeStyle='#d03b3b';ctx.beginPath();ctx.moveTo(L,Y(crit));ctx.lineTo(W-Rr,Y(crit));ctx.stroke();
+  ctx.strokeStyle='#d9a300';ctx.beginPath();ctx.moveTo(L,Y(warn));ctx.lineTo(W-Rr,Y(warn));ctx.stroke();
+  ctx.strokeStyle='#b32c2c';ctx.beginPath();ctx.moveTo(L,Y(crit));ctx.lineTo(W-Rr,Y(crit));ctx.stroke();
   ctx.setLineDash([]);
-  // series
-  series.forEach((s,ji)=>{ctx.strokeStyle=SERIES[ji];ctx.lineWidth=2;ctx.beginPath();
+  series.forEach((s,si)=>{ctx.strokeStyle=SERIES[si];ctx.lineWidth=2;ctx.beginPath();
     s.forEach((v,i)=>{const y=Y(Math.min(v,ymax));i?ctx.lineTo(X(ts[i]),y):ctx.moveTo(X(ts[i]),y);});ctx.stroke();});
-  // direct labels at line end (selective: top 3 hottest)
-  const order=[...series.keys()].sort((a,b)=>series[b][139]-series[a][139]).slice(0,3);
-  ctx.textAlign='right';ctx.font='9px ui-monospace,monospace';
-  for(const ji of order){ctx.fillStyle=SERIES[ji];
-    ctx.fillText(R.joints[ji],W-Rr-2,Y(Math.min(series[ji][139],ymax))-4);}
-  // current-time cursor
-  ctx.strokeStyle='rgba(255,255,255,.35)';ctx.setLineDash([2,3]);ctx.beginPath();
+  // selective direct labels: 3 hottest, de-collided vertically
+  const hot3=[...series.keys()].sort((a,b)=>series[b][129]-series[a][129]).slice(0,3);
+  const labs=hot3.map(si=>({si,y:Y(Math.min(series[si][129],ymax))-4})).sort((a,b)=>a.y-b.y);
+  for(let i=1;i<labs.length;i++)if(labs[i].y-labs[i-1].y<11)labs[i].y=labs[i-1].y+11;
+  ctx.textAlign='right';ctx.font='10px system-ui';
+  for(const l of labs){ctx.fillStyle=SERIES[l.si];
+    ctx.fillText(res.joints[sel[l.si]].jn,W-Rr-2,l.y);}
+  ctx.strokeStyle='rgba(26,29,33,.4)';ctx.setLineDash([2,3]);ctx.beginPath();
   ctx.moveTo(X(S.t_h),T);ctx.lineTo(X(S.t_h),H-B);ctx.stroke();ctx.setLineDash([]);
-  // hover crosshair
   const cv=document.getElementById('heatChart');
   cv.onmousemove=e=>{const r=cv.getBoundingClientRect();const mx=e.clientX-r.left;
     if(mx<L||mx>W-Rr){$('#tooltip').style.display='none';return;}
     const t=tmin*Math.pow(tmax/tmin,(mx-L)/pw);
     const tt=$('#tooltip');tt.style.display='block';
     tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY+10)+'px';
-    const temps=res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,[t*3600])[0][0]);
-    tt.innerHTML='<b>'+fmtDur(t)+'</b><br>'+R.joints.map((jn,ji)=>
-      `<span style="color:${SERIES[ji]}">●</span> ${jn} ${temps[ji].toFixed(1)}°C`).join('<br>');};
+    tt.innerHTML='<b>'+fmtDur(t)+'</b><br>'+sel.map((ji,si)=>{const j=res.joints[ji];
+      const Tw=transient(j.act,j.Pw,j.Pc,res.ambient,[t*3600])[0][0];
+      return `<span style="color:${SERIES[si]}">●</span> ${j.jn} ${Tw.toFixed(1)} °C`;}).join('<br>');};
   cv.onmouseleave=()=>{$('#tooltip').style.display='none';};
+  const lg=document.getElementById('heatLegend');
+  if(lg)lg.innerHTML=sel.map((ji,si)=>`<span><i class="dot" style="background:${SERIES[si]}"></i>${res.joints[ji].jn}</span>`).join('');
 }
 function drawLifeChart(){
   if(!document.getElementById('lifeChart'))return;
-  const res=CACHE,R=D.robots[S.robot];
-  const [ctx,W,H]=chartCanvas('lifeChart',240);
-  const L=100,Rr=16,T=10,B=26,pw=W-L-Rr,ph=H-T-B;
-  const lmin=1,lmax=1e6;
-  const X=h=>L+pw*Math.max(0,Math.log10(Math.max(h,lmin))-0)/(6);
-  ctx.font='9px ui-monospace,monospace';ctx.textAlign='center';ctx.fillStyle='#898781';
-  for(const[v,lab]of [[10,'10h'],[100,'100h'],[1000,'1kh'],[8760,'1y'],[87600,'10y'],[876000,'100y']]){
-    ctx.strokeStyle='#242422';ctx.beginPath();ctx.moveTo(X(v),T);ctx.lineTo(X(v),H-B);ctx.stroke();
-    ctx.fillText(lab,X(v),H-B+13);}
-  const bh=Math.min(22,(ph-8)/res.joints.length-6);
+  const res=CACHE;
+  const rowH=20, T=8, B=24, L=128, Rr=14;
+  const Hc=T+B+res.joints.length*rowH;
+  const [ctx,W]=chartCanvas('lifeChart',Hc);
+  const pw=W-L-Rr;
+  const X=h=>L+pw*Math.max(0,Math.log10(Math.max(h,1)))/6;
+  ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillStyle='#8a929a';
+  for(const[v,lab]of [[10,'10 h'],[100,'100 h'],[1000,'1 kh'],[8760,'1 y'],[87600,'10 y'],[876000,'100 y']]){
+    ctx.strokeStyle='#eef0f3';ctx.beginPath();ctx.moveTo(X(v),T);ctx.lineTo(X(v),Hc-B);ctx.stroke();
+    ctx.fillText(lab,X(v),Hc-B+13);}
+  const sel=hotSeries(res);
   res.joints.forEach((j,ji)=>{
-    const y=T+ji*(ph/res.joints.length)+ (ph/res.joints.length-bh)/2;
-    ctx.fillStyle='#898781';ctx.textAlign='left';ctx.fillText(j.jn,8,y+bh/2+3);
-    // P10 → eta band
-    ctx.fillStyle=SERIES[ji]+'55';
+    const y=T+ji*rowH+3, bh=rowH-8;
+    ctx.fillStyle='#5b636b';ctx.textAlign='left';ctx.font='10.5px system-ui';
+    ctx.fillText(j.jn,6,y+bh-2);
+    const si=sel.indexOf(ji);
+    const col=si>=0?SERIES[si]:'#9aa4ad';
+    ctx.fillStyle=col+'44';
     ctx.fillRect(X(j.wb.p10),y,Math.max(2,X(j.wb.eta)-X(j.wb.p10)),bh);
-    // median tick
-    ctx.fillStyle=SERIES[ji];ctx.fillRect(X(j.wb.med)-2,y-2,4,bh+4);
-    // elapsed marker
-    if(S.t_h>lmin){ctx.strokeStyle='rgba(255,255,255,.5)';ctx.setLineDash([2,2]);
-      ctx.beginPath();ctx.moveTo(X(S.t_h),y-2);ctx.lineTo(X(S.t_h),y+bh+2);ctx.stroke();ctx.setLineDash([]);}
+    ctx.fillStyle=col;ctx.fillRect(X(j.wb.med)-1.5,y-1,3,bh+2);
+    if(S.t_h>1){ctx.strokeStyle='rgba(26,29,33,.45)';ctx.setLineDash([2,2]);
+      ctx.beginPath();ctx.moveTo(X(S.t_h),y-1);ctx.lineTo(X(S.t_h),y+bh+1);ctx.stroke();ctx.setLineDash([]);}
   });
   const cv=document.getElementById('lifeChart');
   cv.onmousemove=e=>{const r=cv.getBoundingClientRect();const my=e.clientY-r.top;
-    const ji=Math.floor((my-T)/(ph/res.joints.length));
+    const ji=Math.floor((my-T)/rowH);
     if(ji<0||ji>=res.joints.length){$('#tooltip').style.display='none';return;}
     const j=res.joints[ji],tt=$('#tooltip');
     tt.style.display='block';tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY+10)+'px';
@@ -434,166 +524,183 @@ function drawLifeChart(){
   cv.onmouseleave=()=>{$('#tooltip').style.display='none';};
 }
 
-/* ---------- tabs ---------- */
-const TABS=['JOINTS','HEAT','FAILURE','DATA','MODEL','SPECS'];
+/* ---------------- tabs ---------------- */
+const TABS=['Joints','Heat','Failure','Data','Model','Specs'];
 function renderTabs(){const el=$('#tabs');el.innerHTML='';
   for(const t of TABS){const b=document.createElement('button');b.textContent=t;
     if(t===S.tab)b.classList.add('on');b.onclick=()=>{S.tab=t;renderTabs();renderTab();};el.appendChild(b);}}
 
-function statusTag(j,t_h){
+function statusChip(j,t_h){
   const d=damageAt(j,t_h);
-  if(d.total>=1)return '<span class="tag dead">DEAD — '+j.first.toUpperCase()+'</span>';
-  if(j.overT)return '<span class="tag warn">THERMAL TRIP'+(j.trip?' @'+fmtDur(j.trip):'')+'</span>';
-  if(j.overQ)return '<span class="tag warn">OVER TORQUE</span>';
-  if(d.total>=0.7)return '<span class="tag warn">WEAR WARNING</span>';
-  return '<span class="tag ok">OK</span>';}
+  if(d>=1)return `<span class="chip dead">dead · ${j.first}</span>`;
+  if(j.overQ)return '<span class="chip trip">over torque</span>';
+  if(j.overT)return `<span class="chip trip">trips ${j.trip?fmtDur(j.trip):''}</span>`;
+  if(d>=0.7)return '<span class="chip warn">wear warning</span>';
+  return '<span class="chip ok">ok</span>';}
+
+function jointRows(res,temps){
+  const R=D.robots[S.robot];
+  const groups={};
+  if(R.kind==='humanoid'){
+    const order=[['Legs',n=>/hip|knee|ankle/.test(n)],['Waist',n=>/waist/.test(n)],['Arms',n=>/shoulder|elbow|wrist/.test(n)]];
+    for(const [gn,pred] of order)groups[gn]=res.joints.map((j,ji)=>[j,ji]).filter(([j])=>pred(j.jn));
+  }else groups['Axes']=res.joints.map((j,ji)=>[j,ji]);
+  const sel=hotSeries(res);
+  let html=`<table><tr><th>Joint</th><th>Winding</th><th>τ rms / cont.</th><th>Load</th><th>Damage</th><th>Median life</th><th>First mode</th><th>State</th></tr>`;
+  for(const [gn,rows] of Object.entries(groups)){
+    if(Object.keys(groups).length>1)html+=`<tr class="grouphead"><td colspan="8">${gn}</td></tr>`;
+    for(const [j,ji] of rows){
+      const d=damageAt(j,S.t_h);
+      const si=sel.indexOf(ji);
+      const col=si>=0?SERIES[si]:'#9aa4ad';
+      const loadPct=Math.min(1.6,j.rms/j.act.rated_torque);
+      html+=`<tr><td><span class="dot" style="background:${col}"></span>${j.jn}</td>
+        <td>${temps[ji][0].toFixed(1)} °C</td>
+        <td>${j.rms.toFixed(1)} / ${j.act.rated_torque.toFixed(1)} N·m</td>
+        <td><span class="minibar"><i style="width:${Math.min(100,loadPct*62.5)}%;background:${loadPct>1?'var(--serious)':'var(--accent)'}"></i></span></td>
+        <td><span class="minibar"><i style="width:${(d*100).toFixed(0)}%;background:${d>=1?'var(--critical)':d>=0.7?'#d9a300':col}"></i></span> ${(d*100).toFixed(0)}%</td>
+        <td>${fmtLife(j.wb.med)}</td><td>${j.first}</td><td>${statusChip(j,S.t_h)}</td></tr>`;
+    }
+  }
+  return html+'</table>';
+}
 
 function renderTab(){
   const res=CACHE,R=D.robots[S.robot],el=$('#tabbody');
   const temps=tempsAt(res,S.t_h);
-  if(S.tab==='JOINTS'){
-    el.innerHTML='<div class="cards">'+res.joints.map((j,ji)=>{
-      const d=damageAt(j,S.t_h);
-      return `<div class="card">
-        <div class="jn"><span class="dot" style="background:${SERIES[ji]}"></span><b>${j.jn}</b>&nbsp;${statusTag(j,S.t_h)}</div>
-        <div class="kv"><span class="k">winding now</span><span>${temps[ji][0].toFixed(1)} °C</span></div>
-        <div class="kv"><span class="k">case now</span><span>${temps[ji][1].toFixed(1)} °C</span></div>
-        <div class="kv"><span class="k">τ rms / rated</span><span>${j.rms.toFixed(2)} / ${j.act.rated_torque.toFixed(2)} N·m</span></div>
-        <div class="kv"><span class="k">elec in</span><span>${j.Pe.toFixed(1)} W</span></div>
-        <div class="kv"><span class="k">heat (wind+case)</span><span>${(j.Pw+j.Pc).toFixed(1)} W</span></div>
-        <div class="kv"><span class="k">median life</span><span>${fmtLife(j.wb.med)}</span></div>
-        <div class="kv"><span class="k">first to fail</span><span>${j.first}</span></div>
-        <div class="bar-row"><div class="kv"><span class="k">damage @ ${fmtDur(S.t_h)}</span><span>${(d.total*100).toFixed(1)}%</span></div>
-        <div class="bar-bg"><div class="bar-fg" style="width:${(d.total*100).toFixed(1)}%;background:${d.total>=1?'var(--crit)':d.total>=0.7?'var(--warn)':SERIES[ji]}"></div></div></div>
-      </div>`;}).join('')+'</div>'+
-      `<div class="note">Every joint/actuator of the ${R.name} is modeled: motor winding + case thermal nodes, gearbox, bearings${S.robot==='so101'?', brushes':''}, encoder${S.robot==='so101'?' (magnetic, not a wear item at these loads)':''}. A joint is DEAD when accumulated damage reaches 100% for any mode — gearbox backlash/seizure, bearing grinding, winding burnout — matching the failure taxonomy this model was specified against.</div>`;
+  if(S.tab==='Joints'){
+    const worst=res.joints.reduce((a,b)=>a.life<b.life?a:b);
+    el.innerHTML=`<div class="note">Every actuator is covered — ${res.joints.length} joints, each with winding + case thermal nodes, gearbox, bearings and encoder wear models. First predicted failure at this duty: <b>${worst.jn}</b> (${worst.first}), median <b>${fmtLife(worst.wb.med)}</b> of continuous work. A joint is dead when any damage mode reaches 100% — backlash or seizure in the gears, bearing grinding, winding burnout.</div>`
+      +jointRows(res,temps);
   }
-  if(S.tab==='HEAT'){
-    el.innerHTML=`<h3>WINDING TEMPERATURE vs ELAPSED DUTY (log time)</h3><canvas id="heatChart" class="chart"></canvas>
-      <div class="note">One line per joint; dashed lines are the ${res.joints[0].act.T_warn.toFixed(0)} °C warning and ${res.joints[0].act.T_crit.toFixed(0)} °C ${S.robot==='so101'?'servo protection (torque-cut)':'class-F alarm'} thresholds. Vertical dashes mark the elapsed-duty cursor. Cycle-average powers drive an exact two-exponential response — valid because the duty cycle (${res.dy.cycle_s.toFixed(0)} s) is far shorter than the thermal time constants.</div>
-      <h3>HEAT PER JOINT</h3><table><tr><th>joint</th><th>P<sub>elec</sub> W</th><th>P<sub>winding</sub> W</th><th>P<sub>case</sub> W</th><th>T<sub>w</sub> steady °C</th><th>T<sub>case</sub> steady °C</th><th>τ fast s</th><th>τ slow s</th></tr>`+
-      res.joints.map((j,ji)=>{const e=eig2(j.act);
-        return `<tr><td><span class="dot" style="display:inline-block;background:${SERIES[ji]}"></span> ${j.jn}</td><td>${j.Pe.toFixed(1)}</td><td>${j.Pw.toFixed(1)}</td><td>${j.Pc.toFixed(1)}</td><td>${j.Twss.toFixed(1)}</td><td>${j.Tcss.toFixed(1)}</td><td>${(-1/e.l1).toFixed(0)}</td><td>${(-1/e.l2).toFixed(0)}</td></tr>`;}).join('')+
-      `</table><div class="kv" style="margin-top:8px"><span class="k">robot total electrical (incl. controller overhead ${R.overhead_W.toFixed(0)} W)</span><span>${res.total.toFixed(0)} W</span></div>`;
+  if(S.tab==='Heat'){
+    el.innerHTML=`<h3>Winding temperature — six hottest joints, log time</h3>
+      <canvas id="heatChart" class="chart"></canvas><div class="legendrow" id="heatLegend"></div>
+      <div class="note">Dashed lines: ${res.joints[0].act.T_warn.toFixed(0)} °C warning and ${res.joints[0].act.T_crit.toFixed(0)} °C ${R.kind==='humanoid'?'thermal protection':'class-F alarm'}. The vertical dashed cursor is the elapsed-duty time. Cycle-average powers drive an exact two-exponential response; the duty cycle (${res.dy.cycle_s.toFixed(0)} s) is far shorter than the joint thermal time constants, which makes that valid.</div>
+      <h3>Heat per joint</h3><table><tr><th>Joint</th><th>P elec, W</th><th>P winding, W</th><th>P case, W</th><th>T winding steady, °C</th><th>T case steady, °C</th></tr>`+
+      res.joints.map(j=>`<tr><td>${j.jn}</td><td>${j.Pe.toFixed(1)}</td><td>${j.Pw.toFixed(1)}</td><td>${j.Pc.toFixed(1)}</td><td>${j.Twss.toFixed(1)}</td><td>${j.Tcss.toFixed(1)}</td></tr>`).join('')+
+      `</table><div class="kv" style="margin-top:8px;max-width:70ch"><span class="k">Whole-robot electrical average (incl. ${R.kind==='humanoid'?'compute':'controller'} overhead ${R.overhead_W.toFixed(0)} W)</span><span><b>${res.total.toFixed(0)} W</b></span></div>`;
     drawHeatChart();
   }
-  if(S.tab==='FAILURE'){
-    el.innerHTML=`<h3>TIME TO FAILURE PER JOINT — P10 → median → 63% (Weibull β=${res.joints[0].act.fail.weibull_beta}, fitted on 17 measured FEMTO run-to-failure bearings)</h3>
+  if(S.tab==='Failure'){
+    const worst=res.joints.reduce((a,b)=>a.life<b.life?a:b);
+    const modes=Object.keys(res.joints[0].lives);
+    el.innerHTML=`<h3>Time to failure per joint — 10% fail → median → 63% band (Weibull β = ${res.joints[0].act.fail.weibull_beta}, fitted on 17 measured run-to-failure bearings)</h3>
       <canvas id="lifeChart" class="chart"></canvas>
-      <div class="note"><b>First failure: ${res.joints.reduce((a,b)=>a.life<b.life?a:b).jn}</b> by ${res.joints.reduce((a,b)=>a.life<b.life?a:b).first}, median ${fmtLife(res.joints.reduce((a,b)=>a.life<b.life?a:b).wb.med)} at this duty. Identical units under identical load scatter ~5× in life (measured, FEMTO) — that is why this is a band, not a date.</div>
-      <h3>PER-MODE LIFE (deterministic L10-style, at current duty & temperature)</h3>
-      <table><tr><th>joint</th>${Object.keys(res.joints[0].lives).map(m=>`<th>${m}</th>`).join('')}<th>combined</th><th>damage now</th></tr>`+
-      res.joints.map((j,ji)=>{const d=damageAt(j,S.t_h);
-        return `<tr><td><span class="dot" style="display:inline-block;background:${SERIES[ji]}"></span> ${j.jn}</td>`+
-        Object.keys(res.joints[0].lives).map(m=>`<td>${j.lives[m]!==undefined?fmtLife(j.lives[m]):'—'}</td>`).join('')+
-        `<td><b>${fmtLife(j.life)}</b></td><td>${(d.total*100).toFixed(1)}%</td></tr>`;}).join('')+`</table>
-      <div class="note">Laws: RV cycloidal L=6000 h·(N₀/Nₘ)·(T₀/Tₘ)^(10/3) (Nabtesco catalog, J1–J3); strain-wave 7000 h·(Tr/Tav)³·(Nr/Nav) (Harmonic Drive catalog, wrist); spur train T^-3.3 (ISO 6336-derived, SO-101); bearings ISO 281 cube law; winding IEC 60034 Arrhenius (halves per +10 K); grease life halves per +15 K over 70 °C. Torque enters as the catalog cubic-mean over the duty cycle, so peaks cost what the manufacturers say they cost.</div>`;
+      <div class="note"><b>First failure: ${worst.jn}</b> by ${worst.first}, median ${fmtLife(worst.wb.med)} at this duty. Identical units under identical load scattered 3–11× in life in the FEMTO measurements — the band is the honest answer, not a single date.</div>
+      <h3>Per-mode life at current duty and temperature</h3>
+      <table><tr><th>Joint</th>${modes.map(m=>`<th>${m}</th>`).join('')}<th>Combined</th><th>Damage now</th></tr>`+
+      res.joints.map(j=>`<tr><td>${j.jn}</td>${modes.map(m=>`<td>${j.lives[m]!==undefined?fmtLife(j.lives[m]):'—'}</td>`).join('')}<td><b>${fmtLife(j.life)}</b></td><td>${(damageAt(j,S.t_h)*100).toFixed(1)}%</td></tr>`).join('')+
+      `</table>
+      <div class="note">Laws: ${R.kind==='humanoid'?'planetary gear T<sup>−3.3</sup> (ISO 6336-derived)':'RV cycloidal 6000 h·(N₀/Nₘ)·(T₀/Tₘ)<sup>10/3</sup> (Nabtesco) on J1–J3, strain-wave 7000 h·(Tr/Tav)³·(Nr/Nav) (Harmonic Drive) on the wrist'}; bearings ISO 281 cube law with speed term; winding IEC 60034 Arrhenius (halves per +10 K); grease life halves per +15 K above 70 °C. Torque enters as the catalog power-mean over the duty cycle, so peaks cost what the manufacturers say they cost.</div>`;
     drawLifeChart();
   }
-  if(S.tab==='DATA'){
-    el.innerHTML=`<div class="dl"><button id="dlJoints">DOWNLOAD JOINT TABLE .CSV</button><button id="dlSeries">DOWNLOAD TEMP TIMESERIES .CSV</button><button id="dlCycle">DOWNLOAD CYCLE TORQUE .CSV</button></div>
-      <div class="note">Exports reflect the current robot, task, payload (${S.payload.toFixed(1)} kg framing → ${res.m.toFixed(2)} kg on this robot), ambient ${res.ambient} °C, and elapsed duty ${fmtDur(S.t_h)}.</div>
-      <h3>CYCLE TORQUE & SPEED</h3>
-      <table><tr><th>joint</th><th>τ rms N·m</th><th>τ peak N·m</th><th>τ cubic-mean N·m</th><th>rated N·m</th><th>peak limit N·m</th><th>ω̄ rad/s</th></tr>`+
-      res.joints.map((j,ji)=>{let wm=0;for(const x of j.w)wm+=Math.abs(x);wm/=j.w.length;
-        return `<tr><td><span class="dot" style="display:inline-block;background:${SERIES[ji]}"></span> ${j.jn}</td><td>${j.rms.toFixed(2)}</td><td>${j.peak.toFixed(2)}</td><td>${j.cubic.toFixed(2)}</td><td>${j.act.rated_torque.toFixed(2)}</td><td>${j.act.peak_torque.toFixed(2)}</td><td>${wm.toFixed(3)}</td></tr>`;}).join('')+'</table>';
+  if(S.tab==='Data'){
+    el.innerHTML=`<div class="dlrow"><button id="dlJoints">Joint table (.csv)</button><button id="dlSeries">Temperature series (.csv)</button><button id="dlCycle">Cycle torques (.csv)</button></div>
+      <div class="note">Exports reflect the current setting: ${R.name}, ${D.actions[S.action].label.toLowerCase()}, ${S.payload.toFixed(1)} kg framing → ${res.m.toFixed(2)} kg on this robot, ${res.ambient} °C ambient, ${fmtDur(S.t_h)} elapsed.</div>
+      <h3>Cycle torque and speed</h3>
+      <table><tr><th>Joint</th><th>τ rms, N·m</th><th>τ peak, N·m</th><th>τ power-mean, N·m</th><th>Continuous rating, N·m</th><th>Peak limit, N·m</th><th>ω mean, rad/s</th></tr>`+
+      res.joints.map(j=>{let wm=0;for(const x of j.w)wm+=Math.abs(x);wm/=j.w.length;
+        return `<tr><td>${j.jn}</td><td>${j.rms.toFixed(2)}</td><td>${j.peak.toFixed(2)}</td><td>${j.cubic.toFixed(2)}</td><td>${j.act.rated_torque.toFixed(1)}</td><td>${j.act.peak_torque.toFixed(1)}</td><td>${wm.toFixed(3)}</td></tr>`;}).join('')+'</table>';
+    const dl=(text,name)=>{const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();};
     $('#dlJoints').onclick=()=>{
-      let csv='joint,P_elec_W,P_winding_W,P_case_W,T_winding_now_C,T_case_now_C,T_winding_steady_C,tau_rms_Nm,tau_peak_Nm,tau_cubicmean_Nm,life_p10_h,life_median_h,first_mode,damage_now\n';
-      res.joints.forEach((j,ji)=>{const d=damageAt(j,S.t_h);
-        csv+=`${j.jn},${j.Pe.toFixed(2)},${j.Pw.toFixed(2)},${j.Pc.toFixed(2)},${temps[ji][0].toFixed(2)},${temps[ji][1].toFixed(2)},${j.Twss.toFixed(2)},${j.rms.toFixed(3)},${j.peak.toFixed(3)},${j.cubic.toFixed(3)},${j.wb.p10.toFixed(0)},${j.wb.med.toFixed(0)},${j.first},${d.total.toFixed(4)}\n`;});
+      let csv='joint,P_elec_W,P_winding_W,P_case_W,T_winding_now_C,T_winding_steady_C,tau_rms_Nm,tau_peak_Nm,life_p10_h,life_median_h,first_mode,damage_now\n';
+      res.joints.forEach((j,ji)=>{csv+=`${j.jn},${j.Pe.toFixed(2)},${j.Pw.toFixed(2)},${j.Pc.toFixed(2)},${temps[ji][0].toFixed(2)},${j.Twss.toFixed(2)},${j.rms.toFixed(3)},${j.peak.toFixed(3)},${j.wb.p10.toFixed(0)},${j.wb.med.toFixed(0)},${j.first},${damageAt(j,S.t_h).toFixed(4)}\n`;});
       dl(csv,`${S.robot}_${S.action}_joints.csv`);};
     $('#dlSeries').onclick=()=>{
       const ts=[];for(let i=0;i<200;i++)ts.push(T_MIN_H*Math.pow(T_MAX_H/T_MIN_H,i/199));
-      let csv='t_h,'+R.joints.map(j=>j+'_Tw_C,'+j+'_Tc_C').join(',')+'\n';
-      for(const t of ts){const row=res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,[t*3600])[0]);
-        csv+=t.toFixed(4)+','+row.map(x=>x[0].toFixed(2)+','+x[1].toFixed(2)).join(',')+'\n';}
+      let csv='t_h,'+res.joints.map(j=>j.jn+'_Tw_C').join(',')+'\n';
+      for(const t of ts){csv+=t.toFixed(4)+','+res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,[t*3600])[0][0].toFixed(2)).join(',')+'\n';}
       dl(csv,`${S.robot}_${S.action}_temps.csv`);};
     $('#dlCycle').onclick=()=>{
-      let csv='t_s,'+R.joints.map(j=>j+'_tau_Nm,'+j+'_omega_rad_s').join(',')+'\n';
-      res.dy.t.forEach((t,i)=>{csv+=t.toFixed(3)+','+res.joints.map((j,ji)=>j.tau[i].toFixed(4)+','+res.dy.omega[i][ji].toFixed(4)).join(',')+'\n';});
+      let csv='t_s,'+res.joints.map(j=>j.jn+'_tau_Nm').join(',')+'\n';
+      res.dy.t.forEach((t,i)=>{csv+=t.toFixed(3)+','+res.joints.map(j=>j.tau[i].toFixed(4)).join(',')+'\n';});
       dl(csv,`${S.robot}_${S.action}_cycle.csv`);};
   }
-  if(S.tab==='MODEL'){
-    const sur=D.surrogate, out=surrogate(S.robot,S.action,S.payload,S.ambient,S.t_h);
-    const cmp=res.joints.map((j,ji)=>{
+  if(S.tab==='Model'){
+    const sur=D.surrogate, net=sur.nets[S.robot], out=surrogate(S.robot,S.action,S.payload,S.ambient,S.t_h);
+    const sel=hotSeries(res);
+    const cmp=sel.map(ji=>{const j=res.joints[ji];
       const Tw_s=out[ji*3]*150+res.ambient, life_s=Math.pow(10,out[ji*3+2]*6);
       return `<tr><td>${j.jn}</td><td>${temps[ji][0].toFixed(1)}</td><td>${Tw_s.toFixed(1)}</td><td>${fmtLife(j.wb.med)}</td><td>${fmtLife(life_s)}</td></tr>`;}).join('');
-    el.innerHTML=`<h3>WHAT IS TRAINED, ON WHAT</h3>
+    const cal=D.anchors.calibration;
+    el.innerHTML=`<h3>What is trained, on what</h3>
       <div class="prov">
-      <b>1 · Electricity → heat (measured anchor).</b> The per-actuator winding→case→ambient network descends from the 4-node LPTN identified on <span class="src">185 h of Paderborn PMSM test-bench measurements</span> in this repo's previous stage (held-out 3.19 K MAE free-running; params/anchors/paderborn/). FANUC motor R/C values are scaled from those identified values by mass/area similarity; SO-101 values are physics-derived and replaceable by logging your own arm (src/so101_calibrate.py — free).<br><br>
-      <b>2 · Load → failure (manufacturer + measured anchors).</b> Life laws are the <span class="src">Nabtesco RV (6000 h, T^10/3)</span> and <span class="src">Harmonic Drive (7000 h, T³)</span> catalog equations, <span class="src">ISO 281</span> bearings, <span class="src">IEC 60034</span> winding Arrhenius. Scatter: Weibull β=${D.anchors.femto.weibull.shape_beta} <span class="src">fitted by MLE on 17 FEMTO-ST PRONOSTIA bearings physically run to failure</span> (max/min life under identical load: ${D.anchors.femto.spread['1'].max_over_min}×, ${D.anchors.femto.spread['2'].max_over_min}×, ${D.anchors.femto.spread['3'].max_over_min}× per condition).<br><br>
-      <b>3 · Electrical totals.</b> FANUC duty average pinned to the <span class="src">datasheet 1 kW</span> (controller overhead solved: ${D.anchors.calibration.fanuc_overhead_W.toFixed(0)} W, recorded). SO-101 electricals derive from the <span class="src">STS3215 datasheet</span> (12 V, 2.7 A stall, 30 kg·cm) and <span class="src">URDF masses from the official open-source CAD</span>.<br><br>
-      <b>4 · Neural surrogate world model</b> (${sur.n_params} params, ${sur.arch.join('→')}): trained free/locally on domain-randomized physics rollouts; <b>held-out</b> (payload 18–30 kg, ambient >38 °C — never trained on): winding MAE <b>${sur.metrics.heldout_winding_mae_K} K</b>, life error <b>~${sur.metrics.heldout_life_typical_pct_err}%</b>. <span class="est">Distillation error only — it measures how well the net learned the physics, not whether the physics is right; reality-anchoring lives in the anchors above.</span><br><br>
-      <b>Honest gaps:</b> <span class="est">ESTIMATED (bracketed, unfitted) parameters remain</span> — FANUC per-joint motor ratings and mass split, SO-101 servo thermal resistances and gear-life reference, hobby-gear L_ref being the weakest. No public dataset of these robots being run to death exists; the failure side is manufacturer-curve-anchored engineering prediction with measured scatter, not a validated measurement. See REPORT.md §limitations.</div>
-      <h3>PHYSICS vs SURROGATE — CURRENT SETTING</h3>
-      <table><tr><th>joint</th><th>T<sub>w</sub> physics °C</th><th>T<sub>w</sub> surrogate °C</th><th>median life physics</th><th>median life surrogate</th></tr>${cmp}</table>`;
+      <b>1 · Electricity → heat (measured anchor).</b> Per-joint winding→case→ambient networks descend from the 4-node model identified on <span class="src">185 h of Paderborn PMSM test-bench measurements</span> in this repo's previous stage (held-out 3.19 K MAE free-running), scaled per actuator by mass/area similarity.<br><br>
+      <b>2 · Load → failure (manufacturer + measured anchors).</b> ${R.kind==='humanoid'?'Planetary-gear pitting slope (ISO 6336-derived)':'<span class="src">Nabtesco RV</span> and <span class="src">Harmonic Drive</span> catalog life equations'}, <span class="src">ISO 281</span> bearings, <span class="src">IEC 60034</span> winding Arrhenius. Scatter: Weibull β = ${D.anchors.femto.weibull.shape_beta}, <span class="src">fitted on 17 FEMTO-ST PRONOSTIA bearings physically run to failure</span>.<br><br>
+      <b>3 · Electrical totals.</b> ${R.kind==='humanoid'
+        ?`G1 duty average pinned to the <span class="src">battery/runtime anchor</span> (9000 mAh ≈ 430 Wh / ~2 h ⇒ ~215 W); the ESTIMATED QDD copper coefficient is scaled once by ${cal.g1_copper_cal.toFixed(2)}× to meet it (recorded). Joint torque limits, ranges and masses come from <span class="src">Unitree's official URDF</span> (g1_23dof).`
+        :`FANUC duty average pinned to the <span class="src">datasheet 1 kW</span>; the controller overhead is the solved unknown (${cal.fanuc_overhead_W.toFixed(0)} W, recorded). Axis specs from the <span class="src">FANUC datasheet</span>.`}<br><br>
+      <b>4 · Neural surrogate</b> (${net.n_params.toLocaleString()} params, ${net.arch.join('→')}): trained locally on domain-randomised physics rollouts. Held-out (payload 18–30 kg, ambient >38 °C — never trained on): winding MAE <b>${net.metrics.heldout_winding_mae_K} K</b>, life error <b>~${net.metrics.heldout_life_typical_pct_err}%</b>. <span class="est">Distillation error only — it cannot prove the physics; the anchors above do that work.</span><br><br>
+      <b>Honest gaps.</b> <span class="est">ESTIMATED (bracketed, unfitted)</span>: ${R.kind==='humanoid'?'QDD motor constants, thermal resistances, gear-life reference (5000 h [1500–15000]) — Unitree publishes none of them':'FANUC per-joint motor ratings and mass split'}; duty-cycle cadences. No public run-to-failure dataset exists for either robot — the failure side is manufacturer-curve-anchored engineering prediction with measured scatter.</div>
+      <h3>Physics vs surrogate — current setting, six hottest joints</h3>
+      <table><tr><th>Joint</th><th>T winding, physics</th><th>T winding, surrogate</th><th>Median life, physics</th><th>Median life, surrogate</th></tr>${cmp}</table>`;
   }
-  if(S.tab==='SPECS'){
-    const specs=S.robot==='so101'?[
-      ['class','open-source 6-DOF desktop arm (TheRobotStudio / LeRobot)'],
-      ['actuators','6 × Feetech STS3215 serial bus servo, 12 V'],
-      ['stall torque / current','2.94 N·m (30 kg·cm) / 2.7 A per servo — datasheet'],
-      ['gear train','1:345 metal spur (copper + aluminium)'],
-      ['arm mass','0.632 kg (sum of official URDF link masses)'],
-      ['reach','≈0.37 m (URDF joint offsets)'],
-      ['rated payload','0.4 kg vendor guidance (≈1 kg short-term)'],
-      ['telemetry','position, speed, load, voltage, current, temperature per servo'],
-      ['thermal protection','torque-cut at 70 °C (Max_Temperature_Limit register)'],
-      ['payload mapping','factory kg ÷ 12 × 0.4 — same relative duty as the FANUC'],
+  if(S.tab==='Specs'){
+    const specs=S.robot==='unitree_g1'?[
+      ['Class','humanoid, 23 DOF, quasi-direct-drive planetary joints'],
+      ['Height / mass','1.32 m / ~35 kg (URDF links sum 34.1 kg)'],
+      ['Joint torque limits','knee 139 · hip & waist 88 · ankle 35 · arm 25 N·m (official URDF)'],
+      ['Joint speed limits','20–37 rad/s by group (official URDF)'],
+      ['Arm payload','3 kg max (datasheet)'],
+      ['Battery','9000 mAh ≈ 430 Wh, ~2 h runtime → ~215 W average (model anchor)'],
+      ['Segments','thigh 0.30 · shin 0.30 · torso 0.29 · upper arm 0.20 · forearm+hand 0.22 m (URDF)'],
+      ['Payload mapping','factory kg ÷ 12 × 3 — same relative duty as the FANUC'],
+      ['Duty model','standing manipulation: crouch + weight-shift legs, waist slew, two-handed carry'],
     ]:[
-      ['class','6-axis industrial handling robot, R-30iB Plus'],
-      ['payload / reach','12 kg / 1441 mm — datasheet'],
-      ['repeatability','±0.02 mm — datasheet'],
-      ['mass','145 kg — datasheet'],
-      ['axis speeds J1–J6','260 / 240 / 260 / 430 / 450 / 720 °/s — datasheet'],
-      ['axis ranges J1–J6','340 / 235 / 455 / 380 / 360 / 900 ° — datasheet'],
-      ['wrist moments J4–J6','26 / 26 / 11 N·m allowable — datasheet'],
-      ['avg power','1 kW — datasheet (model anchor)'],
-      ['reducers','J1–J3 RV cycloidal class, J4–J6 wrist precision class'],
-      ['kinematic proxy','ROS-Industrial M-10iA URDF (1420 vs 1441 mm reach, −1.5%)'],
+      ['Class','6-axis industrial handling robot, R-30iB Plus'],
+      ['Payload / reach','12 kg / 1441 mm (datasheet)'],
+      ['Repeatability','±0.02 mm (datasheet)'],
+      ['Mass','145 kg (datasheet)'],
+      ['Axis speeds J1–J6','260 / 240 / 260 / 430 / 450 / 720 °/s (datasheet)'],
+      ['Axis ranges J1–J6','340 / 235 / 455 / 380 / 360 / 900 ° (datasheet)'],
+      ['Wrist moments J4–J6','26 / 26 / 11 N·m allowable (datasheet)'],
+      ['Average power','1 kW (datasheet — model anchor)'],
+      ['Reducers','J1–J3 RV cycloidal class, J4–J6 wrist precision class'],
+      ['Kinematic proxy','ROS-Industrial M-10iA URDF (1420 vs 1441 mm reach, −1.5%)'],
     ];
     el.innerHTML='<h3>'+R.name+'</h3><table>'+specs.map(([k,v])=>`<tr><td style="color:var(--muted)">${k}</td><td style="text-align:left">${v}</td></tr>`).join('')+'</table>'+
-    `<div class="note">Every value's provenance tag (DATASHEET / MEASURED_URDF / CATALOG_LAW / ESTIMATED+range) lives in params/robots/*.yaml — nothing in this model is a bare number without a source class.</div>`;
+    `<div class="note">Every number's provenance class (measured URDF / datasheet / catalog law / estimated + range) is recorded in params/robots/*.yaml and enforced at load time.</div>`;
   }
 }
-function dl(text,name){const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();}
 
-/* ---------- alerts + payload note ---------- */
+/* ---------------- alerts + payload ---------------- */
 function renderAlerts(){
   const el=$('#alerts');const msgs=[];
   for(const j of CACHE.joints){
     const d=damageAt(j,S.t_h);
-    if(d.total>=1)msgs.push(['crit',`${j.jn} DEAD — ${j.first} (damage 100%)`]);
-    else if(j.overQ)msgs.push(['crit',`${j.jn} EXCEEDS TORQUE RATING (${j.peak.toFixed(1)} > ${j.act.peak_torque.toFixed(1)} N·m)`]);
-    else if(j.overT)msgs.push(['warn',`${j.jn} thermal trip in ${fmtDur(j.trip||0)} — duty not sustainable`]);
-    else if(d.total>=0.7)msgs.push(['warn',`${j.jn} wear warning — precision loss likely (damage ${(d.total*100).toFixed(0)}%)`]);
+    if(d>=1)msgs.push(['crit',`${j.jn} dead — ${j.first} at 100% damage`]);
+    else if(j.overQ)msgs.push(['crit',`${j.jn} exceeds its ${j.act.peak_torque.toFixed(0)} N·m limit (peak ${j.peak.toFixed(0)})`]);
+    else if(j.overT)msgs.push(['warn',`${j.jn} will trip thermal protection in ${fmtDur(j.trip||0)} — not sustainable`]);
+    else if(d>=0.7)msgs.push(['warn',`${j.jn} wear warning — precision loss likely (${(d*100).toFixed(0)}% damage)`]);
   }
-  el.innerHTML=msgs.slice(0,4).map(([c,m])=>`<div class="alert ${c}">${m}</div>`).join('');
+  el.innerHTML=msgs.slice(0,4).map(([c,m])=>`<div class="alert ${c}">${m}</div>`).join('')
+    +(msgs.length>4?`<div class="alert warn">+${msgs.length-4} more — see Joints</div>`:'');
 }
-let SUST=null;
 function renderPayload(){
   $('#plVal').textContent=S.payload.toFixed(1)+' kg';
   const R=D.robots[S.robot];
   $('#plMapped').textContent=R.payload_mode==='proportional'?
-    ('→ '+CACHE.m.toFixed(2)+' kg on SO-101 (proportional duty)'):'(direct)';
+    ('→ '+CACHE.m.toFixed(2)+' kg on the G1 (scaled duty)'):'direct';
   const [th,tq]=SUST;
   const note=$('#plNote');
-  if(S.payload<=Math.min(th,tq)&&S.payload<=R.payload_rated*(R.payload_mode==='proportional'?1:1)){
-    note.className='pl-note ok';note.textContent=`OK — SUSTAINABLE TO ${th.toFixed(1)} KG, TORQUE LIMIT ${tq.toFixed(1)} KG, RATED ${R.payload_mode==='absolute'?R.payload_rated:'12'} KG`;}
+  if(S.payload<=Math.min(th,tq)){
+    note.className='pl-note ok';
+    note.textContent=`Sustainable to ${th.toFixed(1)} kg thermally · torque limit ${tq.toFixed(1)} kg · rated ${R.payload_mode==='absolute'?R.payload_rated:12} kg`;}
   else if(S.payload<=tq){note.className='pl-note warn';
-    note.textContent=`OVERLOAD — thermal limit ${th.toFixed(1)} kg${S.payload>R.payload_rated&&R.payload_mode==='absolute'?', above rated '+R.payload_rated+' kg':''}; life is being spent fast`;}
-  else{note.className='pl-note bad';note.textContent=`BEYOND TORQUE LIMIT ${tq.toFixed(1)} KG — joints stall/skip; model marks over-torque joints`;}
+    note.textContent=`Overload — thermal limit ${th.toFixed(1)} kg; joints run hot and life is spent fast`;}
+  else{note.className='pl-note bad';
+    note.textContent=`Beyond the ${tq.toFixed(1)} kg torque limit — over-limit joints are flagged in the scope`;}
 }
 
-/* ---------- main update ---------- */
+/* ---------------- main ---------------- */
 function update(){
   CACHE=evaluate(S.robot,S.action,S.payload,S.ambient);
   SUST=sustainable(S.robot,S.action,S.ambient);
-  const R=D.robots[S.robot];
-  $('#lgA').textContent=S.ambient+'°C';
-  $('#lgW').textContent=CACHE.joints[0].act.T_warn.toFixed(0)+'° WARN';
-  $('#lgC').textContent=CACHE.joints[0].act.T_crit.toFixed(0)+'° CRIT';
+  $('#lgA').textContent=S.ambient+' °C';
+  $('#lgW').textContent=CACHE.joints[0].act.T_warn.toFixed(0)+'° warn';
+  $('#lgC').textContent=CACHE.joints[0].act.T_crit.toFixed(0)+'° crit';
   refreshControls();renderTabs();renderTab();renderAlerts();renderPayload();
   $('#clock').textContent=fmtDur(S.t_h);
 }
@@ -603,26 +710,25 @@ $('#tSlider').oninput=e=>{S.t_h=sliderToTime(+e.target.value);
 document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{
   S.t_h=+b.dataset.jump;$('#tSlider').value=timeToSlider(S.t_h);
   $('#clock').textContent=fmtDur(S.t_h);renderTab();renderAlerts();});
-$('#playBtn').onclick=()=>{S.playing=!S.playing;$('#playBtn').textContent=S.playing?'PAUSE':'PLAY';};
+$('#playBtn').onclick=()=>{S.playing=!S.playing;$('#playBtn').textContent=S.playing?'Pause':'Play';};
 
-/* animation loop: arm cycles in real time; when playing, duty time advances */
 let lastT=0;
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function loop(ts){
-  const R=D&&D.robots[S.robot];
-  if(R){
-    const dy=R.duty[S.action], dt=(ts-lastT)/1000;
-    animFrame=Math.floor((ts/1000%dy.cycle_s)/dy.cycle_s*dy.t.length);
+  if(D){
+    const dy=D.robots[S.robot].duty[S.action], dt=(ts-lastT)/1000;
+    animFrame=REDUCED?0:Math.floor((ts/1000%dy.cycle_s)/dy.cycle_s*dy.t.length);
     if(S.playing){S.t_h=Math.min(T_MAX_H,S.t_h*Math.pow(1.35,dt));
       $('#tSlider').value=timeToSlider(S.t_h);
       $('#clock').textContent=fmtDur(S.t_h);
       if(Math.floor(ts/500)!==Math.floor(lastT/500)){renderTab();renderAlerts();}}
-    drawArm();
+    drawScope();
   }
   lastT=ts;requestAnimationFrame(loop);
 }
 fetch('data.json').then(r=>r.json()).then(d=>{
   D=d;S.t_h=sliderToTime(+$('#tSlider').value);update();requestAnimationFrame(loop);
-  window.addEventListener('resize',()=>{renderTab();});
+  window.addEventListener('resize',()=>renderTab());
 });
 </script>
 </body>

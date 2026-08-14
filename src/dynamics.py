@@ -2,7 +2,7 @@
 
 The lift joints (sagittal plane) carry gravity + inertia; the yaw joint
 carries configuration-dependent inertia; roll/grip joints carry small inertia
-and (for the SO-101 gripper) clamping torque. Everything is linear in payload
+and optional gripper clamping torque. Everything is linear in payload
 mass by construction:
 
     tau_j(t) = tau_base_j(t) + m_payload * tau_perkg_j(t)   [+ friction(omega)]
@@ -99,7 +99,7 @@ def cycle_torques(robot: dict, cyc: dict):
         tau_base[:, i] = I_r * al[:, i]
         tau_perkg[:, i] = r_off ** 2 * al[:, i]
 
-    # --- grip joint (SO-101) or tool roll (FANUC J6) ---
+    # --- grip joint (if the robot clamps) or tool roll (FANUC J6) ---
     i = jx[robot["grip_joint"]]
     if robot["grip_hold_torque"] > 0:
         tau_base[:, i] += robot["grip_hold_torque"] * cyc["loaded"]

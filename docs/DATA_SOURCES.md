@@ -41,12 +41,16 @@ unexplained value. This file is the audit trail.
 
 ## 2. Official CAD / URDF (measured geometry & mass)
 
-### SO-101 — TheRobotStudio/SO-ARM100 (official open-source design)
-- `Simulation/SO101/so101_new_calib.urdf`, cloned 2026-08-14.
-- Link masses (servos included): base 0.147, shoulder 0.100, upper arm 0.103,
-  lower arm 0.104, wrist 0.079, gripper 0.087 + jaw 0.012 kg → 0.632 kg total.
-- Joint offsets → link lengths: upper 0.1126 m, forearm 0.1349 m, wrist
-  0.0611 m (plus ~0.06 m gripper from CAD).
+### Unitree G1 — unitreerobotics/unitree_ros (official URDF)
+- `robots/g1_description/g1_23dof.urdf`, cloned 2026-08-14.
+- 23 revolute joints with Unitree's own limits: knee 139 N·m / 20 rad/s,
+  hip & waist 88 / 32, ankle 35 / 30, shoulder-elbow-wrist 25 / 37.
+- Link masses sum to 34.1 kg (datasheet: "about 35 kg" incl. battery);
+  per-group: leg 7.19 kg each, torso+head+pelvis 13.6 kg, arm 3.05 kg each.
+- Segment lengths by chain walk: thigh 0.30, shin 0.30 (exact), torso 0.29,
+  upper arm 0.203, elbow→wrist 0.100 m.
+- Datasheet cross-checks (unitree.com/g1, dealer sheets): 1.32 m, 35 kg,
+  9000 mAh battery, ~2 h runtime, 3 kg max arm payload.
 
 ### FANUC — ROS-Industrial M-10iA URDF as geometry proxy
 - FANUC publishes no M-10iD/12 link drawings or URDF. The
@@ -69,14 +73,14 @@ unexplained value. This file is the audit trail.
 | Wrist allowable inertia J4–J6 | 0.90 / 0.90 / 0.30 kg·m² |
 | Average power consumption | 1 kW — **hard electrical anchor**, verified by a gate |
 
-### Feetech STS3215 12 V (cross-checked: [Waveshare](https://www.waveshare.com/st3215-servo.htm), [DFRobot](https://www.dfrobot.com/product-2962.html), [RobotShop](https://www.robotshop.com/products/feetech-12v-30kgcm-magnetic-encoding-servo-sts3215))
+### Unitree G1 ([product page](https://www.unitree.com/g1/), dealer spec sheets)
 | Quantity | Value |
 |---|---|
-| Stall torque / current | 30 kg·cm (2.94 N·m) / 2.7 A |
-| No-load speed | 0.22 s/60° (≈45.5 rpm) |
-| Gear ratio / mass | 1:345 metal spur / ~57 g |
-| Telemetry | position, speed, load, voltage, current, temperature |
-| Protection | torque-cut at `Max_Temperature_Limit` (register 13, default 70 °C — register map per [lerobot](https://github.com/huggingface/lerobot) feetech tables) |
+| Height / mass | 1.32 m / ~35 kg |
+| DOF | 23 (this config; up to 43 with hands) |
+| Arm payload | 3 kg max |
+| Battery / runtime | 9000 mAh (≈430 Wh) / ~2 h ⇒ **~215 W average — hard electrical anchor**, verified by a gate |
+| Joint telemetry | per-joint temperature/current via unitree_sdk2 (the free calibration path) |
 
 ## 4. Manufacturer engineering laws (`CATALOG_LAW`)
 - **Nabtesco RV** (cycloidal, FANUC main axes): rated life **6000 h** at rated
@@ -89,7 +93,7 @@ unexplained value. This file is the audit trail.
 - **IEC 60034 / Arrhenius** windings: 20,000 h at class temperature, life
   halves per +10 K.
 - **Grease rule**: life halves per +15 K above ~70 °C.
-- **ISO 6336-derived** spur-gear pitting slope for the SO-101 gear train:
+- **ISO 6336-derived** gear pitting slope for the G1's planetary train:
   contact stress ∝ √T, endurance slope ≈6.6 in stress ⇒ life ∝ T^−3.3.
 
 ## 5. ESTIMATED (bracketed, unfitted — the honest gaps)
@@ -98,18 +102,17 @@ uncertainty, not knowledge:
 - FANUC per-joint motor ratings/masses, link-mass split of the 145 kg total,
   reducer efficiencies, controller overhead (solved against the 1 kW anchor
   and recorded in `params/generated/calibration.json`).
-- SO-101 servo thermal resistances (replaceable by measurement:
-  `src/so101_calibrate.py`), gear-life reference **L_ref = 1500 h
-  [300–5000]** — the single weakest number in the model — brush life, idle
-  current.
+- G1 QDD motor constants, thermal resistances, and the planetary gear-life
+  reference **L_ref = 5000 h [1500–15000]** — the single weakest number in
+  the model. Unitree publishes torque limits, not lifetimes.
 - Duty-cycle rates (cycles/min) for the three factory actions.
 
 ## What was searched for and does NOT publicly exist
 Stated so nobody assumes otherwise:
 - Per-joint electricity/heat/failure logs for FANUC robots (ZDT fleet data is
   proprietary).
-- Run-to-failure campaigns for any industrial 6-axis robot or for SO-101
-  arms.
+- Run-to-failure campaigns for any industrial 6-axis robot or humanoid.
+- Unitree G1 per-joint motor constants, gear ratios, or life ratings.
 - FANUC per-joint motor/reducer models and ratings.
 Synthetic "robot predictive maintenance" datasets circulating on data portals
 were rejected on principle: training on another model's output is the

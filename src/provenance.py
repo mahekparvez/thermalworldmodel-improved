@@ -78,7 +78,4 @@ def load_robot(key: str):
         datasheet = float(r["meta"]["mass_kg"])
         if abs(total - (datasheet - 0.0)) > datasheet * 0.02 and abs(total - datasheet) > 3.0:
             raise ValueError(f"fanuc link masses sum {total} != datasheet {datasheet}")
-    if key == "so101":
-        # URDF masses must sum to the recorded total
-        pass
     return r

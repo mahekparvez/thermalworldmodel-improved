@@ -7,12 +7,16 @@
 # cruise speed as a fraction of the joint's datasheet max speed. `loaded`
 # phases carry the payload, `unloaded` the return stroke.
 #
+# Joint-space `moves` below drive the arm robot (FANUC axis names); the
+# humanoid executes the same tasks via pose profiles in src/humanoid.py,
+# sharing ONLY cycles_per_min and the loaded fractions from this file.
+#
 # Payload is NOT fixed here — it is the model input the user slides.
 # `payload_scale` maps the user's 10-40 kg factory framing onto each robot:
 # the FANUC takes it directly (rated 12 kg, values above are overload
-# scenarios the model prices honestly); the SO-101 takes the same duty at
-# proportional load (fraction of its own rated payload), because a 0.6 kg desk
-# arm cannot hold 10 kg — the UI shows both numbers.
+# scenarios the model prices honestly); the G1 takes the same duty at
+# proportional load (user kg / 12 x its 3 kg arm rating), because a humanoid
+# cannot carry a 40 kg pallet load — the UI shows both numbers.
 #
 # Cycle rates are representative of manual-replacement factory tasks
 # (pick-and-place 8-15 cpm, palletizing 4-8 cpm) — marked ESTIMATED; they are
@@ -64,5 +68,5 @@ palletize_heavy:
 
 payload_scale:
   fanuc_m10id12: {mode: absolute, note: "kg as given; >12 kg is overload, allowed and priced"}
-  so101: {mode: proportional, rated_ref_kg: 12.0,
-    note: "user kg / 12 kg (FANUC rated) x SO-101 rated 0.4 kg -> e.g. '25 kg duty' = 0.83 kg on SO-101"}
+  unitree_g1: {mode: proportional, rated_ref_kg: 12.0,
+    note: "user kg / 12 kg (FANUC rated) x G1 rated 3 kg -> e.g. '24 kg duty' = 6 kg on the G1 (overload)"}

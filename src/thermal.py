@@ -2,8 +2,7 @@
 
 Structure is the Paderborn-validated network collapsed to the two nodes an
 actuator-in-an-arm exposes. The FANUC motor parameters are scaled from the
-measured-data-identified Paderborn values (see robots.py); the SO-101 values
-are physics-derived and replaceable by measurement (so101_calibrate.py).
+measured-data-identified Paderborn values (see robots.py).
 
     C_w dT_w/dt = P_w - (T_w - T_c)/R_wc
     C_c dT_c/dt = P_c + (T_w - T_c)/R_wc - (T_c - T_amb)/R_ca

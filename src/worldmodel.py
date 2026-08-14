@@ -27,11 +27,13 @@ import duty as duty_mod
 import dynamics
 import electrical
 import failure
+import humanoid
 import robots
 import thermal
 from provenance import load, PARAMS_DIR
 
 GEN_DIR = os.path.join(PARAMS_DIR, "generated")
+_CAL_CACHE: dict = {}
 
 
 def _actions_raw():
@@ -46,23 +48,75 @@ def map_payload(robot: dict, user_kg: float) -> float:
 
 def _cycle(robot: dict, action_key: str):
     actions = _actions_raw()
+    if robot.get("kind") == "humanoid":
+        cpm = float(actions[action_key]["cycles_per_min"])
+        return humanoid.build_cycle(robot, action_key, cpm)
     return duty_mod.build_cycle(actions[action_key], robot["joints"],
                                 robot["ranges_rad"], robot["speeds_rad"])
 
 
-def joint_powers(robot: dict, cyc, tau_traces):
+def _torques(robot: dict, cyc: dict):
+    """(tau_base, tau_perkg, omega_matrix) for either robot kind."""
+    if robot.get("kind") == "humanoid":
+        tb, tk, om = humanoid.cycle_torques(robot, cyc)
+        cyc["omega"] = om
+        return tb, tk
+    tb, tk, _ = dynamics.cycle_torques(robot, cyc)
+    tb = tb + dynamics.friction_torque(robot, cyc)
+    return tb, tk
+
+
+def joint_powers(robot: dict, cyc, tau_traces, cal: float = 1.0):
     """Cycle-average P_winding, P_case, P_elec per joint."""
     out = []
     for i, j in enumerate(robot["joints"]):
         act = robot["act"][j]
         tau = tau_traces[:, i]
         w = cyc["omega"][:, i]
-        if act["kind"] == "servo":
-            P_cu, P_case, P_el, _ = electrical.servo_losses(act, tau, w)
-        else:
+        if act["kind"] == "qdd":
+            P_cu, P_case, P_el, _ = electrical.qdd_losses(act, tau, w, cal)
+        elif act["kind"] == "pmsm":
             P_cu, P_case, P_el, _ = electrical.pmsm_losses(act, tau, w)
+        else:
+            P_cu, P_case, P_el, _ = electrical.servo_losses(act, tau, w)
         out.append((float(np.mean(P_cu)), float(np.mean(P_case)), float(np.mean(P_el))))
     return out
+
+
+def calibrate_g1() -> float:
+    """Solve the QDD copper-coefficient scalar so the carton reference duty
+    (10 kg factory framing -> 2.5 kg on the G1) averages the battery anchor
+    ~215 W. The G1 equivalent of the FANUC 1 kW calibration; recorded."""
+    robot = robots.build("unitree_g1")
+    cyc = _cycle(robot, "carton_pick_place")
+    tb, tk = _torques(robot, cyc)
+    tau = tb + map_payload(robot, 10.0) * tk
+    anchor = robot["avg_power_anchor_W"]
+
+    def total(cal):
+        return robot["overhead_W"] + sum(x[2] for x in joint_powers(robot, cyc, tau, cal))
+
+    mech = total(0.0)
+    t1 = total(1.0)
+    cal = float(np.clip((anchor - mech) / max(t1 - mech, 1e-9), 0.1, 12.0))
+    os.makedirs(GEN_DIR, exist_ok=True)
+    path = os.path.join(GEN_DIR, "calibration.json")
+    data = json.load(open(path)) if os.path.exists(path) else {}
+    data.update({"g1_copper_cal": cal, "g1_mech_only_W": mech,
+                 "g1_uncal_total_W": t1, "g1_anchor_W": anchor,
+                 "g1_note": "cal scales the ESTIMATED QDD copper coefficient so carton duty averages the battery/runtime anchor (~430 Wh / 2 h)."})
+    json.dump(data, open(path, "w"), indent=1)
+    return cal
+
+
+def get_g1_cal() -> float:
+    if "g1" not in _CAL_CACHE:
+        path = os.path.join(GEN_DIR, "calibration.json")
+        if os.path.exists(path) and "g1_copper_cal" in json.load(open(path)):
+            _CAL_CACHE["g1"] = json.load(open(path))["g1_copper_cal"]
+        else:
+            _CAL_CACHE["g1"] = calibrate_g1()
+    return _CAL_CACHE["g1"]
 
 
 def calibrate_fanuc() -> float:
@@ -79,15 +133,14 @@ def calibrate_fanuc() -> float:
     joints_W = sum(x[2] for x in joint_powers(robot, cyc, tau))
     overhead = float(np.clip(anchor - joints_W, 50.0, 900.0))
     os.makedirs(GEN_DIR, exist_ok=True)
-    with open(os.path.join(GEN_DIR, "calibration.json"), "w") as f:
-        json.dump({"fanuc_overhead_W": overhead,
-                   "joints_total_W": joints_W, "anchor_W": anchor,
-                   "duty": "carton_pick_place @ 10 kg",
-                   "note": "overhead = datasheet 1 kW average minus modeled joint electrical on the reference duty; clamped to [50, 900] W. Per-joint loss physics is anchored to datasheet quantities only."}, f, indent=1)
+    path = os.path.join(GEN_DIR, "calibration.json")
+    data = json.load(open(path)) if os.path.exists(path) else {}
+    data.update({"fanuc_overhead_W": overhead,
+                 "joints_total_W": joints_W, "anchor_W": anchor,
+                 "duty": "carton_pick_place @ 10 kg",
+                 "note": "overhead = datasheet 1 kW average minus modeled joint electrical on the reference duty; clamped to [50, 900] W. Per-joint loss physics is anchored to datasheet quantities only."})
+    json.dump(data, open(path, "w"), indent=1)
     return overhead
-
-
-_CAL_CACHE: dict = {}
 
 
 def get_overhead(robot: dict) -> float:
@@ -117,12 +170,12 @@ def evaluate(robot_key: str, action_key: str, user_payload_kg: float,
              ambient_C: float = 25.0, t_hours: np.ndarray | None = None) -> dict:
     robot = robots.build(robot_key)
     cyc = _cycle(robot, action_key)
-    tb, tk, angles = dynamics.cycle_torques(robot, cyc)
-    fric = dynamics.friction_torque(robot, cyc)
+    tb, tk = _torques(robot, cyc)
     m_pay = map_payload(robot, user_payload_kg)
-    tau = tb + m_pay * tk + fric
+    tau = tb + m_pay * tk
     dt = cyc["cycle_s"] / len(cyc["t"])
-    powers = joint_powers(robot, cyc, tau)
+    cal = get_g1_cal() if robot.get("kind") == "humanoid" else 1.0
+    powers = joint_powers(robot, cyc, tau, cal)
 
     if t_hours is None:
         t_hours = np.array([0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 24])

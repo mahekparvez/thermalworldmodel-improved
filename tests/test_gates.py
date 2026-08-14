@@ -8,8 +8,8 @@ Gate 2 — physics: second law (no heat up a gradient), monotonicity in payload,
 Gate 3 — anchors: the manufacturer life equations must be reproduced EXACTLY
          at their rated points (they are the ground truth this model hangs
          from), the FANUC duty must hit the 1 kW datasheet average, the FEMTO
-         Weibull anchor must match the measured file, and the SO-101 masses
-         must match the URDF.
+         Weibull anchor must match the measured file, and the G1's joint
+         limits and battery anchor must match Unitree's URDF/datasheet.
 
 Only measured-data gates can falsify physics; the rest verify the code is
 self-consistent. Stated per the repo's standing discipline.
@@ -157,10 +157,25 @@ check("FANUC reference duty totals 1 kW datasheet average",
 check("overhead calibration recorded and plausible",
       50.0 <= cal["fanuc_overhead_W"] <= 900.0, f"{cal['fanuc_overhead_W']:.0f} W")
 
-# SO-101 URDF mass anchor
-so = robots.build("so101")
-total = 0.147 + 0.100 + 0.103 + 0.104 + 0.079 + 0.087 + 0.012
-check("SO-101 masses = URDF sum", abs(total - 0.632) < 1e-9, f"{total:.3f} kg")
+# Unitree G1 URDF anchors
+g1 = robots.build("unitree_g1")
+check("G1: 23 joints, every actuator covered", len(g1["joints"]) == 23)
+check("G1: URDF effort limits wired (knee 139, hip 88, arm 25)",
+      g1["act"]["left_knee"]["peak_torque"] == 139.0
+      and g1["act"]["left_hip_pitch"]["peak_torque"] == 88.0
+      and g1["act"]["left_elbow"]["peak_torque"] == 25.0)
+rg1 = worldmodel.evaluate("unitree_g1", "carton_pick_place", 10.0)
+check("G1 reference duty averages the battery anchor (~215 W)",
+      abs(rg1["total_electrical_W"] - 215.0) < 10.0, f"{rg1['total_electrical_W']:.0f} W")
+check("G1: no joint above its URDF effort limit at rated-class duty",
+      not any(j["over_torque"] for j in rg1["joints"]))
+sym = all(abs(a["tau_rms_Nm"] - b["tau_rms_Nm"]) < 1e-6
+          for a, b in zip(rg1["joints"], rg1["joints"])
+          )
+lm = {j["joint"]: j["tau_rms_Nm"] for j in rg1["joints"]}
+check("G1: left/right duty symmetric",
+      all(abs(lm[f"left_{g}"] - lm[f"right_{g}"]) < 0.05 * max(lm[f"left_{g}"], 0.1)
+          for g in ("hip_pitch", "knee", "ankle_pitch", "shoulder_pitch", "elbow")))
 
 # Paderborn anchor present and used for FANUC thermal scaling
 pad = json.load(open(os.path.join(PARAMS_DIR, "anchors", "paderborn", "identified.json")))

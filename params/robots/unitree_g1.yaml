@@ -1,0 +1,112 @@
+# =============================================================================
+# Unitree G1 (23-DOF) — sourced parameters
+# =============================================================================
+# Provenance tags (enforced by src/provenance.py):
+#   MEASURED_URDF   read from Unitree's official URDF
+#                   (unitreerobotics/unitree_ros, robots/g1_description/
+#                   g1_23dof.urdf, cloned 2026-08-14): joint effort/velocity
+#                   limits, joint ranges, link masses, segment lengths.
+#   DATASHEET       Unitree-published G1 figure (unitree.com/g1 and dealer
+#                   spec sheets): 35 kg, 1.32 m, 9000 mAh battery, ~2 h
+#                   runtime, 3 kg max arm payload.
+#   DERIVED         computed from the above by a stated formula
+#   ESTIMATED       engineering estimate with plausible_range. NOT sourced.
+#   RULE_OF_THUMB   standard industry rule, cited, with range
+#
+# The G1's joints are Unitree's own quasi-direct-drive (QDD) planetary
+# actuators. Unitree publishes torque limits but not per-joint motor
+# constants, gear ratios, efficiencies, or thermal data — every such value is
+# ESTIMATED with a range, and the single electrical coefficient is calibrated
+# against the battery/runtime anchor (recorded, never hidden):
+#     ~430 Wh pack / ~2 h runtime  =>  ~215 W duty average.
+# =============================================================================
+
+meta:
+  robot: "Unitree G1 (23-DOF)"
+  class: "humanoid, quasi-direct-drive planetary joints"
+  source_repo: "https://github.com/unitreerobotics/unitree_ros (g1_description)"
+  n_joints: 23
+  mass_kg: {value: 34.1, source: MEASURED_URDF,
+    note: "sum of g1_23dof.urdf link masses; datasheet says 'about 35 kg' incl. battery"}
+  height_m: {value: 1.32, source: DATASHEET}
+  payload_rated_kg: {value: 3.0, source: DATASHEET,
+    note: "maximum arm payload (both arms). Factory-framing kg map onto this: user kg / 12 x 3."}
+  battery_Wh: {value: 430.0, source: DERIVED, plausible_range: [380.0, 500.0],
+    formula: "9000 mAh (datasheet) x ~48 V nominal 13S pack"}
+  runtime_h: {value: 2.0, source: DATASHEET}
+  avg_power_anchor_W: {value: 215.0, source: DERIVED, plausible_range: [150.0, 300.0],
+    formula: "battery_Wh / runtime_h — the electrical calibration anchor, like the FANUC's datasheet 1 kW"}
+  compute_overhead_W: {value: 50.0, source: ESTIMATED, plausible_range: [30.0, 90.0],
+    note: "onboard computer + sensors + comms"}
+
+# Joint groups. Left/right pairs share identical actuators and mirrored duty.
+# effort (N m) and velocity (rad/s) limits are Unitree's own URDF values.
+joint_groups:
+  hip_pitch:  {joints: [left_hip_pitch, right_hip_pitch],   effort_Nm: 88.0,  vel_rad_s: 32.0, source: MEASURED_URDF}
+  hip_roll:   {joints: [left_hip_roll, right_hip_roll],     effort_Nm: 88.0,  vel_rad_s: 32.0, source: MEASURED_URDF}
+  hip_yaw:    {joints: [left_hip_yaw, right_hip_yaw],       effort_Nm: 88.0,  vel_rad_s: 32.0, source: MEASURED_URDF}
+  knee:       {joints: [left_knee, right_knee],             effort_Nm: 139.0, vel_rad_s: 20.0, source: MEASURED_URDF,
+               note: "URDF software limit; marketing sheets quote 90-120 N m depending on version"}
+  ankle_pitch: {joints: [left_ankle_pitch, right_ankle_pitch], effort_Nm: 35.0, vel_rad_s: 30.0, source: MEASURED_URDF}
+  ankle_roll: {joints: [left_ankle_roll, right_ankle_roll], effort_Nm: 35.0,  vel_rad_s: 30.0, source: MEASURED_URDF}
+  waist_yaw:  {joints: [waist_yaw],                         effort_Nm: 88.0,  vel_rad_s: 32.0, source: MEASURED_URDF}
+  shoulder_pitch: {joints: [left_shoulder_pitch, right_shoulder_pitch], effort_Nm: 25.0, vel_rad_s: 37.0, source: MEASURED_URDF}
+  shoulder_roll:  {joints: [left_shoulder_roll, right_shoulder_roll],   effort_Nm: 25.0, vel_rad_s: 37.0, source: MEASURED_URDF}
+  shoulder_yaw:   {joints: [left_shoulder_yaw, right_shoulder_yaw],     effort_Nm: 25.0, vel_rad_s: 37.0, source: MEASURED_URDF}
+  elbow:      {joints: [left_elbow, right_elbow],           effort_Nm: 25.0,  vel_rad_s: 37.0, source: MEASURED_URDF}
+  wrist_roll: {joints: [left_wrist_roll, right_wrist_roll], effort_Nm: 25.0,  vel_rad_s: 37.0, source: MEASURED_URDF}
+
+kinematics:
+  source: MEASURED_URDF
+  thigh_m: 0.30          # hip_pitch -> knee vertical component (chain walk 0.34 incl. lateral offsets)
+  shin_m: 0.30           # knee -> ankle_pitch (exact URDF)
+  torso_m: 0.29          # pelvis -> shoulder_pitch height (waist 0.054 + 0.238)
+  upper_arm_m: 0.203     # shoulder_pitch -> elbow (chain walk)
+  forearm_hand_m: 0.22   # elbow -> wrist_roll (0.100, URDF) + rubber hand to grip point (ESTIMATED 0.12)
+  hip_width_m: 0.129     # 2 x 0.0645 (URDF hip_pitch y offset)
+  pelvis_height_m: 0.60  # standing, thigh+shin at slight knee bend
+
+masses:
+  # URDF link masses grouped for the quasi-static load chain
+  leg_each_kg: {value: 7.19, source: MEASURED_URDF,
+    formula: "1.350+1.520+1.702+1.932+0.074+0.608"}
+  torso_head_pelvis_kg: {value: 13.6, source: MEASURED_URDF,
+    formula: "pelvis 3.813 + waist 0.244 + torso 8.562 + head 1.036 (URDF)"}
+  arm_each_kg: {value: 3.05, source: MEASURED_URDF,
+    formula: "shoulder links 0.718+0.643+0.734 + elbow 0.600 + wrist/hand 0.357"}
+
+actuators:
+  # Unitree QDD planetary joints. Motor mass scales with torque class
+  # (ESTIMATED): m_motor ~ 8.5 g per N m of effort limit, floor 0.25 kg.
+  motor_mass_per_Nm_kg: {value: 0.014, source: ESTIMATED, plausible_range: [0.008, 0.022],
+    note: "knee (139 Nm) -> ~1.9 kg; hip (88) -> ~1.2 kg; arm (25 Nm) -> ~0.35 kg; consistent with URDF link masses (hip links 1.35-1.7 kg are mostly actuator)"}
+  continuous_fraction: {value: 0.35, source: ESTIMATED, plausible_range: [0.25, 0.50],
+    note: "continuous torque rating as fraction of URDF peak effort — QDD joints are peak-rated"}
+  # Copper-loss coefficient: P_cu = c * effort_limit * (tau/effort_limit)^2.
+  # c (W per N m of joint class at rated torque) is calibrated ONCE so the
+  # carton duty averages the battery anchor (~215 W); recorded in
+  # params/generated/calibration.json. QDD joints burn real copper watts to
+  # HOLD torque — that is the physics that makes humanoids hot at standstill.
+  copper_coeff_seed_W_per_Nm: {value: 1.0, source: ESTIMATED, plausible_range: [0.2, 3.0]}
+  T_warn_C: {value: 80.0, source: ESTIMATED, plausible_range: [70.0, 90.0]}
+  T_crit_C: {value: 100.0, source: ESTIMATED, plausible_range: [90.0, 120.0],
+    note: "QDD joint thermal protection class; Unitree does not publish it"}
+
+failure:
+  gearbox:
+    law: "L = L_ref * (T_cont/Tm)^3.3 / grease_accel(T_case) — planetary, ISO 6336-derived pitting slope"
+    L_ref_h: {value: 5000.0, source: ESTIMATED, plausible_range: [1500.0, 15000.0],
+      note: "planetary QDD gear life at continuous torque. No manufacturer figure exists; range brackets industrial planetary catalogs derated for a single-stage lightweight train."}
+    p_exponent: {value: 3.3, source: DERIVED, plausible_range: [3.0, 5.0]}
+  bearing:
+    law: "ISO 281: L10h = L_ref * (N_ref/N) * (T_cont/Tm3)^3"
+    L10_ref_h: {value: 20000.0, source: ESTIMATED, plausible_range: [8000.0, 50000.0]}
+  winding:
+    law: "Arrhenius, halves per +10 K"
+    L_ref_h: {value: 20000.0, source: RULE_OF_THUMB}
+    T_class_C: {value: 130.0, source: ESTIMATED, plausible_range: [120.0, 155.0]}
+  encoder:
+    mtbf_h: {value: 150000.0, source: ESTIMATED, plausible_range: [60000.0, 400000.0]}
+  weibull_beta: {value: 1.73, source: MEASURED,
+    note: "FEMTO-ST PRONOSTIA fit — params/anchors/femto_pronostia.json"}
+  grease_rule: {halve_per_K: 15.0, base_C: 70.0, source: RULE_OF_THUMB}

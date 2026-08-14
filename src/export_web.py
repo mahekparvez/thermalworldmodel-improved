@@ -1,10 +1,10 @@
 """Export everything the web console needs into web/data.json.
 
-The UI re-implements the same closed-form physics in JS (torque traces are
-payload-linear, so the exported (tau_base, tau_perkg) coefficient traces let
-the browser recompute exact torques, powers, temperatures, lives and damage
-for ANY payload/ambient/time without a server). The trained surrogate is
-exported alongside with its held-out metrics for the MODEL tab.
+The UI re-implements the closed-form physics in JS: torque traces are
+payload-linear, so exported (tau_base, tau_perkg) coefficient traces let the
+browser recompute exact torques, powers, temperatures, lives and damage for
+ANY payload/ambient/time with no server. Humanoid duties additionally export
+the pose scalars (crouch/lift/waist/sway) that drive the skeleton drawing.
 
 Run: PYTHONPATH=src python src/export_web.py
 """
@@ -15,7 +15,6 @@ import os
 
 import numpy as np
 
-import dynamics
 import robots
 import worldmodel
 from provenance import PARAMS_DIR, load
@@ -24,28 +23,34 @@ OUT = os.path.join(os.path.dirname(PARAMS_DIR), "web", "data.json")
 SUB = 4  # subsample cycle grid 240 -> 60 points
 
 
-def export_robot_action(robot, action_key):
+def export_duty(robot, action_key):
     cyc = worldmodel._cycle(robot, action_key)
-    tb, tk, angles = dynamics.cycle_torques(robot, cyc)
-    fric = dynamics.friction_torque(robot, cyc)
+    tb, tk = worldmodel._torques(robot, cyc)
     s = slice(0, None, SUB)
-    return {
+    d = {
         "cycle_s": cyc["cycle_s"],
         "t": np.round(cyc["t"][s], 3).tolist(),
-        "loaded": cyc["loaded"][s].astype(int).tolist(),
-        "tau_base": np.round(tb[s] + fric[s], 4).tolist(),
+        "loaded": np.asarray(cyc["loaded"])[s].astype(int).tolist(),
+        "tau_base": np.round(tb[s], 4).tolist(),
         "tau_perkg": np.round(tk[s], 5).tolist(),
         "omega": np.round(cyc["omega"][s], 4).tolist(),
-        "theta": np.round(cyc["theta"][s], 4).tolist(),
-        "a2": np.round(angles["a2"][s], 4).tolist(),
-        "a3": np.round(angles["a3"][s], 4).tolist(),
-        "a5": np.round(angles["a5"][s], 4).tolist(),
     }
+    if robot.get("kind") == "humanoid":
+        P = cyc["pose"]
+        d["pose"] = {k: np.round(P[k][s], 4).tolist() for k in ("crouch", "lift", "waist", "sway")}
+    else:
+        import dynamics
+        _, _, angles = dynamics.cycle_torques(robot, cyc)
+        d["theta"] = np.round(cyc["theta"][s], 4).tolist()
+        for k in ("a2", "a3", "a5"):
+            d[k] = np.round(angles[k][s], 4).tolist()
+    return d
 
 
 def export_act(act):
     keep = ["kind", "rated_torque", "peak_torque", "kt_out", "R_ohm", "I_noload",
             "gear_eff", "gear_ratio", "eta_gear", "eta_motor", "w_max",
+            "copper_coeff", "drive_eff",
             "C_w", "C_c", "R_wc", "R_ca", "T_warn", "T_crit"]
     d = {k: act[k] for k in keep if k in act}
     d["fail"] = {k: v for k, v in act["fail"].items() if v is not None}
@@ -59,19 +64,22 @@ def main():
                        "ref_payload": actions_raw[k]["reference_payload_kg"]}
                    for k in ("carton_pick_place", "belt_transfer", "palletize_heavy")}
     data = {"actions": action_meta, "robots": {}}
-    for rk in ("so101", "fanuc_m10id12"):
+    for rk in ("unitree_g1", "fanuc_m10id12"):
         robot = robots.build(rk)
         r = {
-            "name": robot["name"], "joints": robot["joints"],
-            "lift_joints": robot["lift_joints"], "yaw_joint": robot["yaw_joint"],
-            "grip_joint": robot["grip_joint"],
-            "geom": robot["geom"], "nominal_pose": robot["nominal_pose"],
+            "name": robot["name"], "kind": robot.get("kind", "arm"),
+            "joints": robot["joints"],
+            "groups": robot.get("groups"),
+            "geom": robot["geom"],
             "payload_mode": robot["payload_mode"], "payload_ref": robot["payload_ref"],
             "payload_rated": robot["payload_rated"],
             "overhead_W": worldmodel.get_overhead(robot),
+            "cal": worldmodel.get_g1_cal() if robot.get("kind") == "humanoid" else 1.0,
             "act": {j: export_act(robot["act"][j]) for j in robot["joints"]},
-            "duty": {ak: export_robot_action(robot, ak) for ak in action_meta},
+            "duty": {ak: export_duty(robot, ak) for ak in action_meta},
         }
+        if robot.get("kind") != "humanoid":
+            r["nominal_pose"] = robot["nominal_pose"]
         data["robots"][rk] = r
 
     data["anchors"] = {
@@ -83,8 +91,7 @@ def main():
             "files": "params/anchors/paderborn/",
         },
     }
-    sur = json.load(open(os.path.join(PARAMS_DIR, "generated", "surrogate.json")))
-    data["surrogate"] = sur
+    data["surrogate"] = json.load(open(os.path.join(PARAMS_DIR, "generated", "surrogate.json")))
     with open(OUT, "w") as f:
         json.dump(data, f)
     print(f"wrote {OUT} ({os.path.getsize(OUT)//1024} KB)")

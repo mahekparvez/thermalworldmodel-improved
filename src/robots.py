@@ -14,83 +14,72 @@ G = 9.80665
 
 
 def build(key: str) -> dict:
-    if key == "so101":
-        return _build_so101()
+    if key == "unitree_g1":
+        return _build_g1()
     if key == "fanuc_m10id12":
         return _build_fanuc()
     raise KeyError(key)
 
 
-def _build_so101() -> dict:
-    r = load_robot("so101")
+def _build_g1() -> dict:
+    r = load_robot("unitree_g1")
+    groups = r["joint_groups"]
+    joints, group_of, act = [], {}, {}
+    cont_frac = val(r["actuators"], "continuous_fraction")
+    mpn = val(r["actuators"], "motor_mass_per_Nm_kg")
+    c_seed = val(r["actuators"], "copper_coeff_seed_W_per_Nm")
+    fail = r["failure"]
+    for gname, gdef in groups.items():
+        eff = float(gdef["effort_Nm"]); vel = float(gdef["vel_rad_s"])
+        for jn in gdef["joints"]:
+            joints.append(jn); group_of[jn] = gname
+            mm = max(0.25, mpn * eff)
+            m_cu = 0.119 * mm
+            A = 0.012 * mm ** (2.0 / 3.0)   # QDD module shell area; the whole joint housing is the heatsink
+            act[jn] = dict(
+                kind="qdd",
+                rated_torque=cont_frac * eff, peak_torque=eff, w_max=vel,
+                copper_coeff=c_seed,           # recalibrated against battery anchor
+                drive_eff=0.90,
+                C_w=m_cu * 385.0, C_c=(mm - m_cu) * 460.0,
+                R_wc=0.045 * (mm / 30.2) ** (-2.0 / 3.0),
+                R_ca=1.0 / (30.0 * A),   # QDD housing doubles as heatsink in the limb shell
+                T_warn=val(r["actuators"], "T_warn_C"),
+                T_crit=val(r["actuators"], "T_crit_C"),
+                fail=dict(
+                    gear_Lref=val(fail, "gearbox", "L_ref_h"),
+                    gear_Tref=cont_frac * eff,
+                    gear_p=val(fail, "gearbox", "p_exponent"),
+                    brush_Lref=None,
+                    wind_Lref=val(fail, "winding", "L_ref_h"),
+                    wind_Tclass=val(fail, "winding", "T_class_C"),
+                    wind_halve_K=10.0,
+                    brg_Lref=val(fail, "bearing", "L10_ref_h"),
+                    brg_Tref=cont_frac * eff,
+                    brg_wref=vel * 0.25,
+                    weibull_beta=val(fail, "weibull_beta"),
+                    grease_base=70.0, grease_halve_K=15.0,
+                    enc_mtbf=val(fail, "encoder", "mtbf_h"),
+                ),
+            )
     kin = r["kinematics"]
-    L2, L3, L5 = kin["upper_arm_m"], kin["forearm_m"], kin["wrist_m"]
-    Lg = kin["gripper_m"]
-    m = {k: val(r["links"], k, "mass_kg") for k in ("shoulder", "upper_arm", "lower_arm", "wrist", "gripper")}
-    a = r["actuator"]
-    joints = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
-    # URDF limits (rad) and a shared velocity cap from the datasheet no-load
-    # speed derated 40% under load
-    w_max = float(a["no_load_speed_rpm"]) * 2 * np.pi / 60 * 0.6
-    ranges = {"shoulder_pan": 3.84, "shoulder_lift": 3.49, "elbow_flex": 3.38,
-              "wrist_flex": 3.32, "wrist_roll": 5.59, "gripper": 1.92}
-    stall_T = float(a["stall_torque_Nm"])
-    act = {}
-    for j in joints:
-        act[j] = dict(
-            kind="servo",
-            rated_torque=stall_T / 4.0,      # sustained-thermal reference (recorded in yaml as T_ref)
-            peak_torque=stall_T,
-            kt_out=float(a["kt_output_Nm_per_A"]),
-            R_ohm=float(a["terminal_resistance_ohm"]),
-            I_noload=float(a["no_load_current_A"]),
-            V=float(a["supply_voltage_V"]),
-            gear_eff=float(a["gear_efficiency"]),
-            gear_ratio=float(a["gear_ratio"]),
-            # thermal 2-node
-            C_w=float(r["thermal"]["winding_C_J_per_K"]),
-            C_c=float(r["thermal"]["case_C_J_per_K"]),
-            R_wc=float(r["thermal"]["R_winding_case_K_per_W"]),
-            R_ca=float(r["thermal"]["R_case_ambient_K_per_W"]),
-            T_warn=float(a["temp_warn_C"]),
-            T_crit=float(a["temp_protect_C"]),
-            # failure
-            fail=dict(
-                gear_Lref=val(r["failure"], "gearbox", "L_ref_h"),
-                gear_Tref=val(r["failure"], "gearbox", "T_ref_Nm"),
-                gear_p=val(r["failure"], "gearbox", "p_exponent"),
-                brush_Lref=val(r["failure"], "motor_brush", "L_ref_h"),
-                brush_Iref=float(a["stall_current_A"]) / 4.0,
-                brush_wref=w_max * 0.5,
-                wind_Lref=val(r["failure"], "winding", "L_ref_h"),
-                wind_Tclass=val(r["failure"], "winding", "T_class_C"),
-                wind_halve_K=10.0,
-                brg_Lref=val(r["failure"], "bearing", "L10_ref_h"),
-                brg_Tref=stall_T / 4.0,
-                brg_wref=w_max * 0.25,
-                weibull_beta=val(r["failure"], "weibull_beta"),
-                grease_base=val(r["failure"], "grease_rule", "base_C") if isinstance(r["failure"]["grease_rule"], dict) else 70.0,
-                grease_halve_K=15.0,
-                enc_mtbf=None,
-            ),
-        )
-    fric_coul = float(a["kt_output_Nm_per_A"]) * float(a["no_load_current_A"])
+    leg = val(r["masses"], "leg_each_kg")
     return dict(
-        key="so101", name="SO-101", joints=joints,
-        lift_joints=["shoulder_lift", "elbow_flex", "wrist_flex"],
-        yaw_joint="shoulder_pan", roll_joints=["wrist_roll"], grip_joint="gripper",
-        ranges_rad=ranges, speeds_rad={j: w_max for j in joints},
-        geom=dict(base_h=kin["base_height_m"], L2=L2, L3=L3, L5=L5, Lg=Lg,
-                  reach=L2 + L3 + L5 + Lg),
-        masses=dict(upper=m["upper_arm"], fore=m["lower_arm"], wrist=m["wrist"], hand=m["gripper"]),
-        nominal_pose=dict(a2=1.15, rel3=-1.55, rel5=0.25),  # rad, mid-workspace
-        friction=dict(coul={j: fric_coul for j in joints},
-                      visc={j: fric_coul / w_max for j in joints}),
-        grip_hold_torque=0.30,   # ESTIMATED (N m at gripper while clamping)
+        key="unitree_g1", name="Unitree G1", kind="humanoid", joints=joints,
+        groups=group_of,
+        geom=dict(thigh=kin["thigh_m"], shin=kin["shin_m"], torso=kin["torso_m"],
+                  upper_arm=kin["upper_arm_m"], forearm_hand=kin["forearm_hand_m"],
+                  hip_width=kin["hip_width_m"], pelvis_h=kin["pelvis_height_m"]),
+        masses_g1=dict(total=val(r["meta"], "mass_kg"),
+                       torso=val(r["masses"], "torso_head_pelvis_kg"),
+                       arm=val(r["masses"], "arm_each_kg"),
+                       leg=leg, thigh=leg * 0.63, below_knee=leg * 0.37,
+                       forearm_hand=0.96),
         payload_rated=val(r["meta"], "payload_rated_kg"),
         payload_mode="proportional", payload_ref=12.0,
         act=act,
-        overhead_W=2.0,          # bus + controller idle electronics, ESTIMATED
+        overhead_W=val(r["meta"], "compute_overhead_W"),
+        avg_power_anchor_W=val(r["meta"], "avg_power_anchor_W"),
         ambient_default=25.0,
     )
 
