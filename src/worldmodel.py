@@ -83,11 +83,12 @@ def joint_powers(robot: dict, cyc, tau_traces, cal: float = 1.0):
     return out
 
 
-def calibrate_g1() -> float:
+def calibrate_humanoid(robot_key: str) -> float:
     """Solve the QDD copper-coefficient scalar so the carton reference duty
-    (10 kg factory framing -> 2.5 kg on the G1) averages the battery anchor
-    ~215 W. The G1 equivalent of the FANUC 1 kW calibration; recorded."""
-    robot = robots.build("unitree_g1")
+    (10 kg factory framing, proportionally mapped) averages the robot's
+    battery/runtime anchor. The humanoid equivalent of the FANUC 1 kW
+    calibration; recorded per robot."""
+    robot = robots.build(robot_key)
     cyc = _cycle(robot, "carton_pick_place")
     tb, tk = _torques(robot, cyc)
     tau = tb + map_payload(robot, 10.0) * tk
@@ -102,21 +103,21 @@ def calibrate_g1() -> float:
     os.makedirs(GEN_DIR, exist_ok=True)
     path = os.path.join(GEN_DIR, "calibration.json")
     data = json.load(open(path)) if os.path.exists(path) else {}
-    data.update({"g1_copper_cal": cal, "g1_mech_only_W": mech,
-                 "g1_uncal_total_W": t1, "g1_anchor_W": anchor,
-                 "g1_note": "cal scales the ESTIMATED QDD copper coefficient so carton duty averages the battery/runtime anchor (~430 Wh / 2 h)."})
+    data.update({f"{robot_key}_copper_cal": cal, f"{robot_key}_mech_only_W": mech,
+                 f"{robot_key}_uncal_total_W": t1, f"{robot_key}_anchor_W": anchor,
+                 f"{robot_key}_note": "cal scales the ESTIMATED QDD copper coefficient so carton duty averages the battery/runtime anchor."})
     json.dump(data, open(path, "w"), indent=1)
     return cal
 
 
-def get_g1_cal() -> float:
-    if "g1" not in _CAL_CACHE:
+def get_hum_cal(robot_key: str) -> float:
+    if robot_key not in _CAL_CACHE:
         path = os.path.join(GEN_DIR, "calibration.json")
-        if os.path.exists(path) and "g1_copper_cal" in json.load(open(path)):
-            _CAL_CACHE["g1"] = json.load(open(path))["g1_copper_cal"]
+        if os.path.exists(path) and f"{robot_key}_copper_cal" in json.load(open(path)):
+            _CAL_CACHE[robot_key] = json.load(open(path))[f"{robot_key}_copper_cal"]
         else:
-            _CAL_CACHE["g1"] = calibrate_g1()
-    return _CAL_CACHE["g1"]
+            _CAL_CACHE[robot_key] = calibrate_humanoid(robot_key)
+    return _CAL_CACHE[robot_key]
 
 
 def calibrate_fanuc() -> float:
@@ -174,7 +175,7 @@ def evaluate(robot_key: str, action_key: str, user_payload_kg: float,
     m_pay = map_payload(robot, user_payload_kg)
     tau = tb + m_pay * tk
     dt = cyc["cycle_s"] / len(cyc["t"])
-    cal = get_g1_cal() if robot.get("kind") == "humanoid" else 1.0
+    cal = get_hum_cal(robot_key) if robot.get("kind") == "humanoid" else 1.0
     powers = joint_powers(robot, cyc, tau, cal)
 
     if t_hours is None:

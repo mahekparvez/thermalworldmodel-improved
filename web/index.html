@@ -294,7 +294,7 @@ function seg(el,items,cur,cb){el.innerHTML='';
     b.textContent=label;if(k===cur)b.classList.add('on');
     b.onclick=()=>cb(k);el.appendChild(b);}}
 function refreshControls(){
-  seg($('#robotPick'),[['unitree_g1','Unitree G1'],['fanuc_m10id12','FANUC M-10iD/12']],S.robot,k=>{S.robot=k;update();});
+  seg($('#robotPick'),[['unitree_g1','Unitree G1'],['agibot_x2','AgiBot X2'],['fanuc_m10id12','FANUC M-10iD/12']],S.robot,k=>{S.robot=k;update();});
   seg($('#segTask'),Object.entries(D.actions).map(([k,a])=>[k,a.label.split(' (')[0]]),S.action,k=>{S.action=k;update();});
   seg($('#segAmb'),AMBIENTS.map(a=>[String(a),a+' °C']),String(S.ambient),k=>{S.ambient=+k;update();});
 }
@@ -630,15 +630,27 @@ function renderTab(){
       <b>1 · Electricity → heat (measured anchor).</b> Per-joint winding→case→ambient networks descend from the 4-node model identified on <span class="src">185 h of Paderborn PMSM test-bench measurements</span> in this repo's previous stage (held-out 3.19 K MAE free-running), scaled per actuator by mass/area similarity.<br><br>
       <b>2 · Load → failure (manufacturer + measured anchors).</b> ${R.kind==='humanoid'?'Planetary-gear pitting slope (ISO 6336-derived)':'<span class="src">Nabtesco RV</span> and <span class="src">Harmonic Drive</span> catalog life equations'}, <span class="src">ISO 281</span> bearings, <span class="src">IEC 60034</span> winding Arrhenius. Scatter: Weibull β = ${D.anchors.femto.weibull.shape_beta}, <span class="src">fitted on 17 FEMTO-ST PRONOSTIA bearings physically run to failure</span>.<br><br>
       <b>3 · Electrical totals.</b> ${R.kind==='humanoid'
-        ?`G1 duty average pinned to the <span class="src">battery/runtime anchor</span> (9000 mAh ≈ 430 Wh / ~2 h ⇒ ~215 W); the ESTIMATED QDD copper coefficient is scaled once by ${cal.g1_copper_cal.toFixed(2)}× to meet it (recorded). Joint torque limits, ranges and masses come from <span class="src">Unitree's official URDF</span> (g1_23dof).`
+        ?(S.robot==='unitree_g1'
+          ?`G1 duty average pinned to the <span class="src">battery/runtime anchor</span> (9000 mAh ≈ 430 Wh / ~2 h ⇒ ~215 W); the ESTIMATED QDD copper coefficient is scaled once by ${cal.unitree_g1_copper_cal.toFixed(2)}× to meet it (recorded). Joint torque limits, ranges and masses come from <span class="src">Unitree's official URDF</span> (g1_23dof).`
+          :`X2 duty average pinned to the <span class="src">battery/runtime anchor</span> (500 Wh / ~2 h ⇒ ~250 W, datasheet); copper coefficient scaled once by ${cal.agibot_x2_copper_cal.toFixed(2)}× to meet it (recorded). Leg actuator classes come from <span class="src">AgiBot's open-source X1 URDF</span> (same PowerFlow family), capped at the X2's published 120 N·m peak; geometry and mass split are a documented G1-proportion proxy — AgiBot publishes no X2 URDF.`)
         :`FANUC duty average pinned to the <span class="src">datasheet 1 kW</span>; the controller overhead is the solved unknown (${cal.fanuc_overhead_W.toFixed(0)} W, recorded). Axis specs from the <span class="src">FANUC datasheet</span>.`}<br><br>
       <b>4 · Neural surrogate</b> (${net.n_params.toLocaleString()} params, ${net.arch.join('→')}): trained locally on domain-randomised physics rollouts. Held-out (payload 18–30 kg, ambient >38 °C — never trained on): winding MAE <b>${net.metrics.heldout_winding_mae_K} K</b>, life error <b>~${net.metrics.heldout_life_typical_pct_err}%</b>. <span class="est">Distillation error only — it cannot prove the physics; the anchors above do that work.</span><br><br>
-      <b>Honest gaps.</b> <span class="est">ESTIMATED (bracketed, unfitted)</span>: ${R.kind==='humanoid'?'QDD motor constants, thermal resistances, gear-life reference (5000 h [1500–15000]) — Unitree publishes none of them':'FANUC per-joint motor ratings and mass split'}; duty-cycle cadences. No public run-to-failure dataset exists for either robot — the failure side is manufacturer-curve-anchored engineering prediction with measured scatter.</div>
+      <b>Honest gaps.</b> <span class="est">ESTIMATED (bracketed, unfitted)</span>: ${R.kind==='humanoid'?(S.robot==='unitree_g1'?'QDD motor constants, thermal resistances, gear-life reference (5000 h [1500–15000]) — Unitree publishes none of them':'X2 arm joint classes, payload rating, geometry/mass split (proxied), gear-life reference — AgiBot publishes only headline specs'):'FANUC per-joint motor ratings and mass split'}; duty-cycle cadences. No public run-to-failure dataset exists for either robot — the failure side is manufacturer-curve-anchored engineering prediction with measured scatter.</div>
       <h3>Physics vs surrogate — current setting, six hottest joints</h3>
       <table><tr><th>Joint</th><th>T winding, physics</th><th>T winding, surrogate</th><th>Median life, physics</th><th>Median life, surrogate</th></tr>${cmp}</table>`;
   }
   if(S.tab==='Specs'){
-    const specs=S.robot==='unitree_g1'?[
+    const specs=S.robot==='agibot_x2'?[
+      ['Class','compact humanoid, PowerFlow-family QDD joints'],
+      ['Height / mass','1.30 m / 33.8 kg (datasheet)'],
+      ['DOF','28 datasheet; 23 load-bearing joints modeled (head/neck omitted — no structural load)'],
+      ['Joint classes','knee & hip 120 N·m (X2 published peak) · hip yaw & waist 50 · ankle 80 (X1 URDF proxy) · arms ~20 est.'],
+      ['Arm payload','~2 kg (ESTIMATED [1–3]; unpublished)'],
+      ['Battery','500 Wh swappable, ~2 h runtime → ~250 W average (model anchor)'],
+      ['Geometry','G1 measured chain scaled by height ratio (proxy — no public X2 URDF)'],
+      ['Payload mapping','factory kg ÷ 12 × 2 — same relative duty as the FANUC'],
+      ['Duty model','standing manipulation: crouch + weight-shift legs, waist slew, two-handed carry'],
+    ]:S.robot==='unitree_g1'?[
       ['Class','humanoid, 23 DOF, quasi-direct-drive planetary joints'],
       ['Height / mass','1.32 m / ~35 kg (URDF links sum 34.1 kg)'],
       ['Joint torque limits','knee 139 · hip & waist 88 · ankle 35 · arm 25 N·m (official URDF)'],
@@ -682,7 +694,7 @@ function renderPayload(){
   $('#plVal').textContent=S.payload.toFixed(1)+' kg';
   const R=D.robots[S.robot];
   $('#plMapped').textContent=R.payload_mode==='proportional'?
-    ('→ '+CACHE.m.toFixed(2)+' kg on the G1 (scaled duty)'):'direct';
+    ('→ '+CACHE.m.toFixed(2)+' kg on the '+R.name.split(' ').pop()+' (scaled duty)'):'direct';
   const [th,tq]=SUST;
   const note=$('#plNote');
   if(S.payload<=Math.min(th,tq)){

@@ -39,11 +39,11 @@ from worldmodel import GEN_DIR
 
 RNG = np.random.default_rng(11)
 ACTIONS = ["carton_pick_place", "belt_transfer", "palletize_heavy"]
-ROBOTS = ["unitree_g1", "fanuc_m10id12"]
+ROBOTS = ["unitree_g1", "agibot_x2", "fanuc_m10id12"]
 T_GRID_H = np.geomspace(0.01, 20000.0, 16)
 
 
-def make_dataset(rk: str, n_cfg: int = 150):
+def make_dataset(rk: str, n_cfg: int = 210):
     X, Y, hold = [], [], []
     nJ = len(robots.build(rk)["joints"])
     for k in range(n_cfg):
@@ -106,7 +106,7 @@ def train_one(rk: str):
     mW = [np.zeros_like(w) for w in net.W]; vW = [np.zeros_like(w) for w in net.W]
     mb = [np.zeros_like(b) for b in net.b]; vb = [np.zeros_like(b) for b in net.b]
     lr, b1, b2, eps = 3e-3, 0.9, 0.999, 1e-8
-    n_epochs, batch = 1200, 256
+    n_epochs, batch = 1600, 256
     step = 0
     for ep in range(n_epochs):
         idx = RNG.permutation(len(Xtr))
@@ -120,8 +120,10 @@ def train_one(rk: str):
                 mb[i] = b1 * mb[i] + (1 - b1) * gb[i]; vb[i] = b2 * vb[i] + (1 - b2) * gb[i] ** 2
                 net.W[i] -= lr * (mW[i] / (1 - b1 ** step)) / (np.sqrt(vW[i] / (1 - b2 ** step)) + eps)
                 net.b[i] -= lr * (mb[i] / (1 - b1 ** step)) / (np.sqrt(vb[i] / (1 - b2 ** step)) + eps)
-        if ep == 700:
+        if ep == 900:
             lr = 1e-3
+        if ep == 1300:
+            lr = 4e-4
     pred = net.forward(Xte)[0]
     metrics = {
         "heldout_rows": int(len(Xte)),

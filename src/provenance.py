@@ -16,7 +16,7 @@ import yaml
 PARAMS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "params")
 
 ALLOWED_SOURCES = {
-    "MEASURED", "MEASURED_URDF", "DATASHEET", "GEOMETRY_PROXY", "CATALOG_LAW",
+    "MEASURED", "MEASURED_URDF", "DATASHEET", "GEOMETRY_PROXY", "ACTUATOR_PROXY", "CATALOG_LAW",
     "DERIVED", "DERIVED_SCALED", "ESTIMATED", "RULE_OF_THUMB",
 }
 # Tags that mean "a real measurement or manufacturer commitment stands behind

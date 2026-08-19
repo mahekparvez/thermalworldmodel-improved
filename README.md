@@ -1,11 +1,13 @@
 # Robot Joint Failure World Model
 
 A world model that predicts, **per joint / per actuator**, how electricity
-becomes heat and how heat plus load becomes failure — for two robots at
-opposite ends of the factory:
+becomes heat and how heat plus load becomes failure — for three robots
+spanning the factory:
 
 - **Unitree G1** (23-DOF humanoid, quasi-direct-drive planetary joints —
   all 23 actuators modeled: hips, knees, ankles, waist, shoulders, elbows, wrists)
+- **AgiBot X2** (Lingxi X2, compact 28-DOF humanoid — its 23 load-bearing
+  joints modeled, PowerFlow-family QDD actuators)
 - **FANUC M-10iD/12** (12 kg industrial 6-axis, RV + wrist precision reducers)
 
 across three factory actions — **carrying cartons**, **belt-to-belt
@@ -31,6 +33,7 @@ the model chains the strongest public anchors that exist and states the gap:
 | failure scatter | 17 FEMTO-ST PRONOSTIA bearings run to death → Weibull β = 1.73 (MLE) | **measured** |
 | G1 structure | official Unitree URDF: 23 joints, effort/velocity limits (knee 139, hip/waist 88, ankle 35, arm 25 N·m), link masses (34.1 kg) | **measured (URDF)** |
 | G1 electrical total | 9000 mAh ≈ 430 Wh battery / ~2 h runtime ⇒ ~215 W duty average | datasheet-derived |
+| X2 actuator classes | AgiBot's open-source X1 URDF (same PowerFlow family: hip/knee 150→capped 120, hip-yaw 50, ankle 80 N·m), X2 datasheet 33.8 kg / 120 N·m peak / 500 Wh / ~2 h ⇒ ~250 W | datasheet + open-source proxy |
 | FANUC | datasheet: 12 kg / 1441 mm / axis speeds / **1 kW average power** (enforced by a gate) | datasheet |
 
 Everything else is tagged `ESTIMATED` with a bracketed range, enforced at
@@ -47,20 +50,25 @@ and [`REPORT.md`](REPORT.md) for what the model can and cannot claim.
 | Unitree G1 | cartons (→2.5 kg scaled) | 215 W | ankle gearbox | **20 mo** | 7 mo |
 | Unitree G1 | belt transfer (→6.25 kg, 2× arm rating) | 240 W | shoulder gearbox | 71 d | 24 d |
 | Unitree G1 | palletize (→10 kg, 3.3×) | 601 W | shoulder gearbox | 13 d | 4.5 d |
+| AgiBot X2 | cartons (→1.67 kg scaled) | 250 W | shoulder gearbox | **13 mo** | 4.5 mo |
+| AgiBot X2 | belt transfer (→4.17 kg) | 260 W | shoulder gearbox | 95 d | 32 d |
+| AgiBot X2 | palletize (→6.67 kg) | 622 W | shoulder gearbox | 20 d | 6.7 d |
 
 The FANUC at rated-class duty lands gearbox-first in the **30,000–80,000 h**
 field-experience band. The G1 story is different and honest: a standing
 humanoid burns copper *holding* its own weight (QDD joints have no
 self-locking gearing), its hips run at ~100 °C at full duty, and at 2× its
-arm rating the shoulder gear train dominates. Overload collapses life
-exactly as the T^(10/3)-class laws price it.
+arm rating the shoulder gear train dominates. The X2's lighter ~20 N·m arms make its
+shoulders the bottleneck at every duty — a genuinely different failure
+signature from the G1, driven by the actuator classes, not assumed. Overload
+collapses life exactly as the T^(10/3)-class laws price it.
 
 ## Run it
 
 ```bash
 pip install numpy pyyaml
-PYTHONPATH=src python tests/test_gates.py        # 40 validation gates
-PYTHONPATH=src python src/train_surrogate.py     # trains both surrogate nets (CPU, ~5 min)
+PYTHONPATH=src python tests/test_gates.py        # 45 validation gates
+PYTHONPATH=src python src/train_surrogate.py     # trains all three surrogate nets (CPU, ~10 min)
 PYTHONPATH=src python src/export_web.py          # builds web/data.json
 python -m http.server -d web 8000                # open http://localhost:8000
 ```
@@ -81,12 +89,12 @@ model provenance, specs. All physics runs client-side in closed form.
 3. **Neural surrogates** (`params/generated/surrogate.json`, one net per
    robot) — trained free & locally on domain-randomized physics rollouts;
    held-out (payload/ambient bands never trained on): winding MAE
-   **0.9–1.0 K**, life error **10–14%**. Distillation of the physics, and
+   **0.64–0.70 K**, life error **7–15%**. Distillation of the physics, and
    labeled as such — the anchors above do the truth-tracking.
 4. **Calibration, recorded not hidden** (`params/generated/calibration.json`):
-   FANUC controller overhead solved against the 1 kW datasheet average; the
-   G1's ESTIMATED QDD copper coefficient scaled once against the
-   battery/runtime anchor.
+   FANUC controller overhead solved against the 1 kW datasheet average; each
+   humanoid's ESTIMATED QDD copper coefficient scaled once against its own
+   battery/runtime anchor (G1 ~215 W, X2 ~250 W).
 
 ## Repo map
 
@@ -97,7 +105,7 @@ params/anchors/paderborn/    measured thermal anchor (identified LPTN, splits, T
 params/anchors/femto_pronostia.json  measured lifetimes + Weibull fit
 params/generated/            calibration + trained surrogates (reproducible artifacts)
 src/                         duty → dynamics (arm + humanoid) → electrical → thermal → failure → world model
-tests/test_gates.py          40 gates: analytical, physics, anchors
+tests/test_gates.py          45 gates: analytical, physics, anchors
 web/                         the console (self-contained: index.html + data.json)
 docs/DATA_SOURCES.md         every number's provenance
 docs/FAILURE_MODEL.md        the failure math, in full

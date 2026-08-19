@@ -52,6 +52,21 @@ unexplained value. This file is the audit trail.
 - Datasheet cross-checks (unitree.com/g1, dealer sheets): 1.32 m, 35 kg,
   9000 mAh battery, ~2 h runtime, 3 kg max arm payload.
 
+### AgiBot X2 — datasheet + open-source X1 actuator proxy
+- X2 datasheet (launch coverage, 2025-03: TechNode/newsfile/dealer sheets):
+  1.30 m, 33.8 kg, 28 DOF, peak joint torque 120 N·m, 500 Wh swappable
+  battery, ~2 h runtime ⇒ **~250 W electrical anchor** (gated).
+- Actuator classes from [AgibotTech/agibot_x1_train](https://github.com/AgibotTech/agibot_x1_train)
+  `resources/robots/x1/urdf/x1.urdf` (AgiBot's own open-source humanoid,
+  same PowerFlow actuator family): hip pitch/roll & knee 150 N·m @ 8 rad/s,
+  hip yaw 50 @ 24, ankle 80 @ 10 — X2 leg classes are these capped at the
+  X2's published 120 N·m peak. Tagged `ACTUATOR_PROXY`.
+- Geometry & mass split: G1 measured chain scaled by height ratio and G1
+  URDF mass proportions onto the 33.8 kg total — `GEOMETRY_PROXY`; AgiBot
+  publishes no X2 URDF. Arm joint classes ESTIMATED (~20 N·m [12–30]).
+- Layout note: 28 DOF datasheet; the 23 load-bearing joints are modeled,
+  head/neck omitted (no structural load) — stated in the yaml, UI, REPORT.
+
 ### FANUC — ROS-Industrial M-10iA URDF as geometry proxy
 - FANUC publishes no M-10iD/12 link drawings or URDF. The
   [ros-industrial/fanuc](https://github.com/ros-industrial/fanuc)

@@ -1,0 +1,109 @@
+# =============================================================================
+# AgiBot X2 (Lingxi X2) — sourced parameters
+# =============================================================================
+# Provenance tags (enforced by src/provenance.py):
+#   DATASHEET        AgiBot-published X2 figure (launch coverage cross-checked
+#                    across TechNode / newsfile / dealer sheets, 2025-03):
+#                    1.3 m, 33.8 kg, 28 DOF, peak joint torque 120 N m,
+#                    500 Wh swappable battery, ~2 h runtime, 1.8-2 m/s walk.
+#   ACTUATOR_PROXY   joint class limits taken from AgiBot's own OPEN-SOURCE
+#                    X1 humanoid URDF (AgibotTech/agibot_x1_train,
+#                    resources/robots/x1/urdf/x1.urdf, cloned 2026-08-14) —
+#                    the same PowerFlow actuator family the X2 line descends
+#                    from: hip pitch/roll & knee 150 N m @ 8 rad/s, hip yaw
+#                    50 @ 24, ankle 80 @ 10. X2 leg classes are these values
+#                    capped at the X2's published 120 N m peak.
+#   GEOMETRY_PROXY   segment lengths scaled from the Unitree G1's measured
+#                    URDF chain by the height ratio 1.30/1.32; mass split by
+#                    the G1's measured URDF proportions onto the X2's 33.8 kg
+#                    datasheet total. AgiBot publishes no X2 URDF.
+#   DERIVED / ESTIMATED / RULE_OF_THUMB as elsewhere.
+#
+# Joint layout note, stated plainly: the real X2 has 28 DOF (adds head/neck
+# and waist articulation and 5-finger wrist variants). This model covers the
+# 23 LOAD-BEARING joints in the same layout as the G1 (12 leg + waist yaw +
+# 2x5 arm); head/neck DOF carry no structural load and are omitted — flagged
+# here, in the UI Specs tab, and in REPORT.md.
+# =============================================================================
+
+meta:
+  robot: "AgiBot X2 (Lingxi X2)"
+  class: "compact humanoid, PowerFlow-family quasi-direct-drive joints"
+  source_refs: "https://technode.com/2025/03/11/agibot-unveils-lingxi-x2 ; https://github.com/AgibotTech/agibot_x1_train (actuator proxy)"
+  n_joints: 23
+  dof_note: "28 DOF datasheet; 23 load-bearing joints modeled (head/neck omitted)"
+  mass_kg: {value: 33.8, source: DATASHEET}
+  height_m: {value: 1.30, source: DATASHEET}
+  payload_rated_kg: {value: 2.0, source: ESTIMATED, plausible_range: [1.0, 3.0],
+    note: "X2 arm payload is unpublished; the X2 is an interaction-class compact humanoid with lighter arms than the G1. Factory-framing kg map: user kg / 12 x 2."}
+  battery_Wh: {value: 500.0, source: DATASHEET, note: "swappable pack"}
+  runtime_h: {value: 2.0, source: DATASHEET}
+  avg_power_anchor_W: {value: 250.0, source: DERIVED, plausible_range: [180.0, 330.0],
+    formula: "battery_Wh / runtime_h — the electrical calibration anchor"}
+  compute_overhead_W: {value: 60.0, source: ESTIMATED, plausible_range: [35.0, 100.0],
+    note: "cerebellum + domain controller + sensors (X2 runs a multimodal stack)"}
+
+# Joint groups; effort/velocity per ACTUATOR_PROXY (X1 URDF), leg classes
+# capped at the X2 datasheet 120 N m peak. Arms are ESTIMATED — no public
+# figure exists for X2 arm joints.
+joint_groups:
+  hip_pitch:  {joints: [left_hip_pitch, right_hip_pitch],   effort_Nm: 120.0, vel_rad_s: 8.0,  source: ACTUATOR_PROXY,
+               note: "X1 class 150 capped at X2 published 120 peak"}
+  hip_roll:   {joints: [left_hip_roll, right_hip_roll],     effort_Nm: 120.0, vel_rad_s: 8.0,  source: ACTUATOR_PROXY}
+  hip_yaw:    {joints: [left_hip_yaw, right_hip_yaw],       effort_Nm: 50.0,  vel_rad_s: 24.0, source: ACTUATOR_PROXY}
+  knee:       {joints: [left_knee, right_knee],             effort_Nm: 120.0, vel_rad_s: 8.0,  source: ACTUATOR_PROXY}
+  ankle_pitch: {joints: [left_ankle_pitch, right_ankle_pitch], effort_Nm: 80.0, vel_rad_s: 10.0, source: ACTUATOR_PROXY}
+  ankle_roll: {joints: [left_ankle_roll, right_ankle_roll], effort_Nm: 80.0,  vel_rad_s: 10.0, source: ACTUATOR_PROXY}
+  waist_yaw:  {joints: [waist_yaw],                         effort_Nm: 50.0,  vel_rad_s: 24.0, source: ACTUATOR_PROXY,
+               note: "hip-yaw class module"}
+  shoulder_pitch: {joints: [left_shoulder_pitch, right_shoulder_pitch], effort_Nm: 20.0, vel_rad_s: 12.0, source: ESTIMATED, plausible_range: [12.0, 30.0]}
+  shoulder_roll:  {joints: [left_shoulder_roll, right_shoulder_roll],   effort_Nm: 20.0, vel_rad_s: 12.0, source: ESTIMATED, plausible_range: [12.0, 30.0]}
+  shoulder_yaw:   {joints: [left_shoulder_yaw, right_shoulder_yaw],     effort_Nm: 20.0, vel_rad_s: 12.0, source: ESTIMATED, plausible_range: [12.0, 30.0]}
+  elbow:      {joints: [left_elbow, right_elbow],           effort_Nm: 20.0,  vel_rad_s: 12.0, source: ESTIMATED, plausible_range: [12.0, 30.0]}
+  wrist_roll: {joints: [left_wrist_roll, right_wrist_roll], effort_Nm: 20.0,  vel_rad_s: 12.0, source: ESTIMATED, plausible_range: [12.0, 30.0]}
+
+kinematics:
+  source: GEOMETRY_PROXY
+  note: "G1 measured chain x (1.30/1.32) height ratio"
+  thigh_m: 0.295
+  shin_m: 0.295
+  torso_m: 0.285
+  upper_arm_m: 0.200
+  forearm_hand_m: 0.215
+  hip_width_m: 0.127
+  pelvis_height_m: 0.59
+
+masses:
+  # X2 datasheet total split by the G1's measured URDF proportions
+  # (legs 21.1% each, torso+head+pelvis 39.9%, arms 8.9% each)
+  source_note: GEOMETRY_PROXY
+  leg_each_kg: {value: 7.13, source: GEOMETRY_PROXY, formula: "0.211 x 33.8"}
+  torso_head_pelvis_kg: {value: 13.5, source: GEOMETRY_PROXY, formula: "0.399 x 33.8"}
+  arm_each_kg: {value: 3.0, source: GEOMETRY_PROXY, formula: "0.089 x 33.8"}
+
+actuators:
+  motor_mass_per_Nm_kg: {value: 0.014, source: ESTIMATED, plausible_range: [0.008, 0.022],
+    note: "same PowerFlow-family scaling as the G1's QDD modules"}
+  continuous_fraction: {value: 0.35, source: ESTIMATED, plausible_range: [0.25, 0.50]}
+  copper_coeff_seed_W_per_Nm: {value: 1.0, source: ESTIMATED, plausible_range: [0.2, 3.0],
+    note: "single scalar calibrated against the 250 W battery anchor; recorded in params/generated/calibration.json"}
+  T_warn_C: {value: 80.0, source: ESTIMATED, plausible_range: [70.0, 90.0]}
+  T_crit_C: {value: 100.0, source: ESTIMATED, plausible_range: [90.0, 120.0]}
+
+failure:
+  gearbox:
+    law: "L = L_ref * (T_cont/Tm)^3.3 / grease_accel(T_case) — planetary, ISO 6336-derived pitting slope"
+    L_ref_h: {value: 5000.0, source: ESTIMATED, plausible_range: [1500.0, 15000.0]}
+    p_exponent: {value: 3.3, source: DERIVED, plausible_range: [3.0, 5.0]}
+  bearing:
+    law: "ISO 281: L10h = L_ref * (N_ref/N) * (T_cont/Tm3)^3"
+    L10_ref_h: {value: 20000.0, source: ESTIMATED, plausible_range: [8000.0, 50000.0]}
+  winding:
+    law: "Arrhenius, halves per +10 K"
+    L_ref_h: {value: 20000.0, source: RULE_OF_THUMB}
+    T_class_C: {value: 130.0, source: ESTIMATED, plausible_range: [120.0, 155.0]}
+  encoder:
+    mtbf_h: {value: 150000.0, source: ESTIMATED, plausible_range: [60000.0, 400000.0]}
+  weibull_beta: {value: 1.73, source: MEASURED,
+    note: "FEMTO-ST PRONOSTIA fit — params/anchors/femto_pronostia.json"}
+  grease_rule: {halve_per_K: 15.0, base_C: 70.0, source: RULE_OF_THUMB}

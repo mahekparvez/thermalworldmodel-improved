@@ -5,11 +5,14 @@ importantly — what these predictions can and cannot claim.
 
 ## 1. What the model is
 
-A per-joint state-space model for the Unitree G1 (23-DOF humanoid) and the
-FANUC M-10iD/12 (6-axis industrial arm):
+A per-joint state-space model for the Unitree G1 (23-DOF humanoid), the
+AgiBot X2 (Lingxi X2, compact humanoid), and the FANUC M-10iD/12 (6-axis
+industrial arm):
 
 - **State per joint**: `[T_winding, T_case, D_gearbox, D_bearing, D_winding,
-  D_encoder]` — 23 joints on the G1, 6 on the FANUC, every actuator covered.
+  D_encoder]` — 23 joints on each humanoid (the X2's head/neck DOF carry no
+  structural load and are omitted, stated), 6 on the FANUC; every
+  load-bearing actuator covered.
 - **Inputs**: robot, action (3 factory duties), payload (continuous slider,
   0–48 kg factory framing), ambient, elapsed duty time.
 - **Outputs**: per-joint torque/speed duty, electrical power and loss split,
@@ -18,8 +21,8 @@ FANUC M-10iD/12 (6-axis industrial arm):
 
 Payload maps directly on the FANUC (values above 12 kg are overload
 scenarios, allowed and priced); the G1 runs the same *relative* duty
-(user kg ÷ 12 × its 3 kg arm rating) because a humanoid cannot carry a 40 kg
-pallet load — the UI shows both numbers at all times. The G1 executes the
+(user kg ÷ 12 × its arm rating — 3 kg G1, ~2 kg X2) because a humanoid
+cannot carry a 40 kg pallet load — the UI shows both numbers at all times. The G1 executes the
 tasks as standing manipulation: crouch + weight-shift leg support, waist
 slew, two-handed carry (locomotion is out of scope, stated).
 
@@ -62,13 +65,13 @@ available substitute for the run-to-failure robot dataset that does not
 publicly exist — it is an engineering-grade predictor, not a validated
 measurement of these two robots dying.
 
-## 3. Gates — 40/40 pass (`tests/test_gates.py`)
+## 3. Gates — 45/45 pass (`tests/test_gates.py`)
 
 | Gate | Checks | Result |
 |---|---|---|
 | Analytical thermal | closed form vs brute-force integration (<1e-3 K), settles to algebraic steady state, energy balance to 1e-9 W, second law | PASS |
 | Physics consistency | payload-linearity exact, temperature/life monotone in payload, cycle ≪ thermal time constants, Miner damage D(L)=1 | PASS |
-| Anchors (falsifiable) | RV law = 6000 h at rated point; 2× torque = 2^(10/3) life cost; HD law = 7000 h; IEC halving; power-mean vs hand calc; FEMTO β = 1.73 from 17 bearings; FANUC reference duty = 1 kW ±1.5%; G1 reference duty = battery anchor ±5%; G1 joint limits = official URDF (knee 139 / hip 88 / arm 25 N·m); G1 left/right duty symmetric; Paderborn anchor wired in; J2 winding in the 60–110 °C class-F band at rated duty; **gearbox-first failure inside the 30k–80k h field band at rated duty** | PASS |
+| Anchors (falsifiable) | RV law = 6000 h at rated point; 2× torque = 2^(10/3) life cost; HD law = 7000 h; IEC halving; power-mean vs hand calc; FEMTO β = 1.73 from 17 bearings; FANUC reference duty = 1 kW ±1.5%; G1 reference duty = battery anchor ±5%; G1 joint limits = official URDF (knee 139 / hip 88 / arm 25 N·m); G1 left/right duty symmetric; X2 battery anchor (~250 W) ±5%, actuator classes = X1-URDF proxy values, 33.8 kg datasheet mass, left/right symmetric; Paderborn anchor wired in; J2 winding in the 60–110 °C class-F band at rated duty; **gearbox-first failure inside the 30k–80k h field band at rated duty** | PASS |
 
 The last two are the reality-plausibility gates: the model was *not* tuned
 to them — rated torques and thermal parameters came from the static load
@@ -84,6 +87,9 @@ analysis and scaling laws, and the band membership emerged.
 | Unitree G1 | cartons → 2.5 kg | hip 100 °C (borderline) | ankle gearbox | 14,636 h (20 mo) | 4,926 h |
 | Unitree G1 | belt → 6.25 kg (2.1× arm rating) | shoulder 226 °C → **trips** | shoulder gearbox | 1,702 h | 573 h |
 | Unitree G1 | palletize → 10 kg (3.3×) | shoulder 552 °C → **trips** | shoulder gearbox | 322 h | 108 h |
+| AgiBot X2 | cartons → 1.67 kg | shoulder 129 °C → **trips** | shoulder gearbox | 9,537 h (13 mo) | 3,210 h |
+| AgiBot X2 | belt → 4.17 kg | shoulder 274 °C → **trips** | shoulder gearbox | 2,272 h | 765 h |
+| AgiBot X2 | palletize → 6.67 kg | shoulder 629 °C → **trips** | shoulder gearbox | 477 h | 161 h |
 
 Reading these correctly:
 
@@ -104,6 +110,12 @@ Reading these correctly:
   real, and it is why humanoid duty cycling matters. Arms become the
   bottleneck as payload rises; ankles accumulate gear damage from the
   constant balance activity.
+- **The X2's signature is its arms**: with ~20 N·m arm joints (ESTIMATED —
+  unpublished) against 120 N·m legs, the shoulder gear train is first to die
+  at every duty, and even the carton duty runs its shoulders past protection
+  at 100% duty cycle. Its legs, geared lower and slower than the G1's
+  (X1-URDF proxy: 8 rad/s), coast. If AgiBot's real arm rating is higher,
+  these lives scale up by the cube-law — the ESTIMATED range brackets it.
 - **Failure time is a band, not a date**: identical measured bearings under
   identical load differed 3.2–10.7×. Quoting only the median would
   misrepresent the physics; the UI always shows P10 → median → 63%.
@@ -139,6 +151,11 @@ Reading these correctly:
 2. **FANUC internals are estimated within datasheet constraints** (per-joint
    ratings, mass split, efficiencies). The 1 kW and 145 kg anchors constrain
    sums, not the split.
+2b. **The X2 is the most proxied robot in the model**: no public URDF —
+   geometry and mass split are scaled from the G1's measured chain, leg
+   actuator classes from AgiBot's open-source X1, arm classes ESTIMATED.
+   Its absolute numbers deserve the widest error bars of the three; the
+   structural story (arm-limited, leg-lazy) is robust to the ranges.
 3. **Quasi-static lumped dynamics**, not full multibody — the FANUC uses a
    planar gravity chain, the G1 a stance/carry chain with pose scalars
    (crouch, lift, waist, sway). Gravity-dominated torques are captured;

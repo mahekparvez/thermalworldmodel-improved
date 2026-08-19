@@ -13,16 +13,19 @@ from provenance import load_robot, val
 G = 9.80665
 
 
+HUMANOIDS = {"unitree_g1": "Unitree G1", "agibot_x2": "AgiBot X2"}
+
+
 def build(key: str) -> dict:
-    if key == "unitree_g1":
-        return _build_g1()
+    if key in HUMANOIDS:
+        return _build_humanoid(key)
     if key == "fanuc_m10id12":
         return _build_fanuc()
     raise KeyError(key)
 
 
-def _build_g1() -> dict:
-    r = load_robot("unitree_g1")
+def _build_humanoid(key: str) -> dict:
+    r = load_robot(key)
     groups = r["joint_groups"]
     joints, group_of, act = [], {}, {}
     cont_frac = val(r["actuators"], "continuous_fraction")
@@ -65,7 +68,7 @@ def _build_g1() -> dict:
     kin = r["kinematics"]
     leg = val(r["masses"], "leg_each_kg")
     return dict(
-        key="unitree_g1", name="Unitree G1", kind="humanoid", joints=joints,
+        key=key, name=HUMANOIDS[key], kind="humanoid", joints=joints,
         groups=group_of,
         geom=dict(thigh=kin["thigh_m"], shin=kin["shin_m"], torso=kin["torso_m"],
                   upper_arm=kin["upper_arm_m"], forearm_hand=kin["forearm_hand_m"],

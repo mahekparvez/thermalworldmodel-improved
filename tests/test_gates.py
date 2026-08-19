@@ -177,6 +177,23 @@ check("G1: left/right duty symmetric",
       all(abs(lm[f"left_{g}"] - lm[f"right_{g}"]) < 0.05 * max(lm[f"left_{g}"], 0.1)
           for g in ("hip_pitch", "knee", "ankle_pitch", "shoulder_pitch", "elbow")))
 
+# AgiBot X2 anchors
+x2 = robots.build("agibot_x2")
+check("X2: 23 load-bearing joints modeled", len(x2["joints"]) == 23)
+check("X2: actuator classes wired (knee 120 capped, hip_yaw 50, arm 20)",
+      x2["act"]["left_knee"]["peak_torque"] == 120.0
+      and x2["act"]["left_hip_yaw"]["peak_torque"] == 50.0
+      and x2["act"]["left_elbow"]["peak_torque"] == 20.0)
+rx2 = worldmodel.evaluate("agibot_x2", "carton_pick_place", 10.0)
+check("X2 reference duty averages the battery anchor (~250 W)",
+      abs(rx2["total_electrical_W"] - 250.0) < 12.0, f"{rx2['total_electrical_W']:.0f} W")
+lmx = {j["joint"]: j["tau_rms_Nm"] for j in rx2["joints"]}
+check("X2: left/right duty symmetric",
+      all(abs(lmx[f"left_{g}"] - lmx[f"right_{g}"]) < 0.05 * max(lmx[f"left_{g}"], 0.1)
+          for g in ("hip_pitch", "knee", "ankle_pitch", "shoulder_pitch", "elbow")))
+check("X2: total mass = datasheet 33.8 kg",
+      abs(x2["masses_g1"]["total"] - 33.8) < 1e-9)
+
 # Paderborn anchor present and used for FANUC thermal scaling
 pad = json.load(open(os.path.join(PARAMS_DIR, "anchors", "paderborn", "identified.json")))
 check("Paderborn identified R_winding_yoke anchors FANUC scaling",

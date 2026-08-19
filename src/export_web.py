@@ -64,7 +64,7 @@ def main():
                        "ref_payload": actions_raw[k]["reference_payload_kg"]}
                    for k in ("carton_pick_place", "belt_transfer", "palletize_heavy")}
     data = {"actions": action_meta, "robots": {}}
-    for rk in ("unitree_g1", "fanuc_m10id12"):
+    for rk in ("unitree_g1", "agibot_x2", "fanuc_m10id12"):
         robot = robots.build(rk)
         r = {
             "name": robot["name"], "kind": robot.get("kind", "arm"),
@@ -74,7 +74,7 @@ def main():
             "payload_mode": robot["payload_mode"], "payload_ref": robot["payload_ref"],
             "payload_rated": robot["payload_rated"],
             "overhead_W": worldmodel.get_overhead(robot),
-            "cal": worldmodel.get_g1_cal() if robot.get("kind") == "humanoid" else 1.0,
+            "cal": worldmodel.get_hum_cal(rk) if robot.get("kind") == "humanoid" else 1.0,
             "act": {j: export_act(robot["act"][j]) for j in robot["joints"]},
             "duty": {ak: export_duty(robot, ak) for ak in action_meta},
         }
