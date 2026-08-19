@@ -98,6 +98,11 @@ Torque/speed duties are computed by MuJoCo 3.11 inverse dynamics, cached in
   (~1e-13 N) and payload-affinity residual (exactly 0 — rigid-body
   dynamics is affine in an attached point mass, and the pipeline exploits
   it: τ(t) = τ_base + m·τ_perkg).
+- **Rendered skeletons**: the web console's robot figures are replayed from
+  per-frame world poses (`params/generated/mj_skel/`) exported from these
+  same MuJoCo models on the same trajectories — the on-screen skeleton is
+  the simulated one, not an illustration. Motor markers are placed by the
+  URDF joint-frame positions and expose their provenance on hover.
 - **Battery-anchor reconciliation**: the humanoid duties are stationary
   manipulation; the published ~2 h runtimes also cover walking, balance
   stabilization and compute. Joint copper losses therefore stay at their

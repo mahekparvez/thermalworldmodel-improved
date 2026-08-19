@@ -50,9 +50,9 @@ and [`REPORT.md`](REPORT.md) for what the model can and cannot claim.
 
 | Robot | Action (payload) | Avg. power | First failure | Median life | P10 |
 |---|---|---|---|---|---|
-| M-10iD/12 | cartons (10 kg) | 1000 W | J2 gearbox | **10.3 y** | 3.5 y |
-| M-10iD/12 | belt transfer (25 kg — 2× overload, gentler cycle) | 936 W | J2 encoder | 37 y | 12.5 y |
-| M-10iD/12 | palletize (40 kg — 3.3× overload) | 1180 W → **trips** | J2 gearbox | 46 d | 15 d |
+| M-10iD/12 | cartons (10 kg) | 1000 W | J3 gearbox | **12.3 y** | 4.1 y |
+| M-10iD/12 | belt transfer (25 kg — 2× overload) | 1101 W → **trips** | J3 gearbox | 82 d | 28 d |
+| M-10iD/12 | palletize (40 kg — 3.3× overload) | 1068 W → **trips** | J3 gearbox | 40 d | 14 d |
 | Unitree G1 | cartons (→2.5 kg scaled) | 215 W | ankle gearbox | **1.9 y** | 7.6 mo |
 | Unitree G1 | belt transfer (→6.25 kg, 2× arm rating) | 209 W | shoulder gearbox | 146 d | 49 d |
 | Unitree G1 | palletize (→10 kg, 3.3×) | 277 W → **trips** | shoulder gearbox | 11 d | 3.8 d |
@@ -88,11 +88,16 @@ PYTHONPATH=src python src/mjsim.py
 ```
 
 The console: pick robot / task / ambient, slide **payload** (live
-sustainable-payload and torque-limit annotations) and **elapsed duty**
-(1 min → 10 years). The scope shows the animated robot — humanoid skeleton
-or arm — with every joint dot colored by winding temperature and crossed out
-when dead. Tabs: per-joint table, heat curves, failure bands, CSV export,
-model provenance, specs. All physics runs client-side in closed form.
+sustainable-payload and torque-limit annotations) and **elapsed duty**.
+The scope is a MuJoCo-style scene (checker floor, capsule bodies) whose
+skeleton is **replayed from per-frame world poses exported from the MuJoCo
+models themselves** (`params/generated/mj_skel/`) — the same trajectories
+the torques were computed from, so the figure on screen IS the simulated
+robot, not an illustration. Motor dots sit at the URDF module positions,
+colored by winding temperature; **hover any dot** for that motor's type,
+location, live temperature, torque duty and median life. Tabs: per-joint
+table, motors, heat curves, failure bands, CSV export, model provenance,
+specs. All physics runs client-side in closed form.
 
 ## How the world model is trained
 

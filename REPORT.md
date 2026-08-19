@@ -99,9 +99,9 @@ analysis and scaling laws, and the band membership emerged.
 
 | Robot | Action (payload) | Hottest winding | First failure | Median | P10 |
 |---|---|---|---|---|---|
-| M-10iD/12 | cartons 10 kg | J2 98 °C | J2 gearbox | 90,564 h (10.3 y) | 30,482 h |
-| M-10iD/12 | belt 25 kg (2.1× rated) | J2 80 °C | J2 encoder | 325,982 h | 109,718 h |
-| M-10iD/12 | palletize 40 kg (3.3× rated) | J2 265 °C → **trips** | J2 gearbox | 1,096 h | 369 h |
+| M-10iD/12 | cartons 10 kg | J3 85 °C | J3 gearbox | 107,581 h (12.3 y) | 36,209 h |
+| M-10iD/12 | belt 25 kg (2.1× rated) | J3 178 °C → **trips** | J3 gearbox | 1,973 h | 664 h |
+| M-10iD/12 | palletize 40 kg (3.3× rated) | J3 206 °C → **trips** | J3 gearbox | 971 h | 327 h |
 | Unitree G1 | cartons → 2.5 kg | ankle 43 °C | ankle gearbox | 16,423 h (1.9 y) | 5,528 h |
 | Unitree G1 | belt → 6.25 kg (2.1× arm rating) | shoulder 63 °C | shoulder gearbox | 3,505 h | 1,180 h |
 | Unitree G1 | palletize → 10 kg (3.3×) | shoulder 110 °C → **trips** | shoulder gearbox | 269 h | 90 h |
@@ -113,15 +113,12 @@ Reading these correctly:
 
 - **The gearbox dies first almost everywhere** — not assumed; it emerges from
   the catalog exponents. At rated duty the median lands inside the
-  30k–80k h field experience band (69,055 h at the gate's rated-class
+  30k–80k h field experience band (67,436 h at the gate's rated-class
   point).
 - **Overload is priced by the 10/3 law**: 2× torque ≈ 10× shorter gearbox
-  life. The 40 kg duty on a 12 kg robot is a deliberate overload scenario
-  and the model treats it as such (over-torque flags, thermal trips,
-  collapsed life). The 25 kg belt duty is the instructive counter-example:
-  its MuJoCo torque duty is *gentler* than the carton cycle (shorter reach,
-  no deep floor pick), so J2 runs cooler and the mechanics outlive the
-  encoder's constant hazard floor.
+  life. The 25/40 kg duties on a 12 kg robot are deliberate overload
+  scenarios and the model treats them as such (over-torque flags, thermal
+  trips, collapsed life).
 - **"Trips" means thermally infeasible as a continuous duty**: a real
   controller cuts torque at the protection limit. The model reports
   time-to-trip and accumulates damage at the capped temperature.
@@ -171,7 +168,13 @@ Reading these correctly:
   inverse solve. A closed-loop PD standing controller was tried first and
   abandoned as non-deterministic (fell over, railed at effort limits);
   replaced by contact-consistent inverse dynamics with an exact
-  minimum-norm ground-reaction solve.
+  minimum-norm ground-reaction solve. Rendering the exported skeleton
+  frames then exposed a FANUC posture bug the torque magnitudes alone had
+  hidden: the nominal-pose mapping assumed q=0 points the arm up, but the
+  authored MJCF's q=0 is horizontal (+x, positive pitch down), so the arm
+  had been simulated pointing forward-DOWN through the floor. Fixed
+  (q2 = −a2), re-simulated, recalibrated, all 48 gates re-passed — and the
+  belt/palletize overload duties now correctly trip thermal protection.
 
 ## 6. Limitations, in order of how much they matter
 

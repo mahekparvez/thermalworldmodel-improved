@@ -221,28 +221,39 @@ def build_fanuc_xml():
 </mujoco>"""
 
 
-def fanuc_inverse(cyc, payload_kg):
-    """Exact inverse dynamics over the trapezoidal duty for the fixed-base arm."""
-    model = mujoco.MjModel.from_xml_string(build_fanuc_xml())
-    tool = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "tool")
-    model.body_mass[tool] += payload_kg
-    data = mujoco.MjData(model)
-    # FANUC nominal pose offsets (same posture the planar model uses)
+def build_fanuc_traj(cyc):
+    """Smoothed joint trajectory for the FANUC duty in the authored MJCF's
+    conventions: q=0 points each link along +x, positive J2/J3/J5 pitch DOWN
+    (axes +y, right-hand rule). The planar nominal pose (a2 elevation above
+    horizontal, rel3/rel5 relative elevations) maps to q2=-a2, q3=-rel3,
+    q5=-rel5."""
     robot = robots_mod.build("fanuc_m10id12")
     nom = robot["nominal_pose"]
-    # joint order J1..J6; theta traces are relative to nominal posture
     th = cyc["theta"]; n = len(cyc["t"])
-    dt = cyc["cycle_s"] / n
-    q_nom = np.array([0.0, np.pi / 2 - nom["a2"], -nom["rel3"], 0.0, -nom["rel5"], 0.0])
+    q_nom = np.array([0.0, -nom["a2"], -nom["rel3"], 0.0, -nom["rel5"], 0.0])
     Q = q_nom[None, :] + th * np.array([1, -1, -1, 1, -1, 1])[None, :]
-    # periodic smoothing + differentiation: the duty is cyclic; naive
-    # end-point gradients would inject phantom accelerations at the wrap
+
     def smooth_periodic(A, w=7):
         T = np.vstack([A, A, A])
         k = np.ones(w) / w
         Ts = np.apply_along_axis(lambda c: np.convolve(c, k, mode="same"), 0, T)
         return Ts[n:2 * n]
-    Q = smooth_periodic(Q)
+    return smooth_periodic(Q)
+
+
+def fanuc_inverse(cyc, payload_kg):
+    """Exact inverse dynamics over the trapezoidal duty for the fixed-base arm."""
+    model = mujoco.MjModel.from_xml_string(build_fanuc_xml())
+    tool = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "tool")
+    model.body_mass[tool] += payload_kg
+    # constraint forces must never leak into qfrc_inverse (phantom-torque
+    # failure mode); the authored MJCF range split is informational — the
+    # duty's 35 deg J2 excursion is far inside the datasheet 235 deg total
+    model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_LIMIT
+    data = mujoco.MjData(model)
+    n = len(cyc["t"])
+    dt = cyc["cycle_s"] / n
+    Q = build_fanuc_traj(cyc)
     Q3 = np.vstack([Q, Q, Q])
     Qd = np.gradient(Q3, dt, axis=0)[n:2 * n]
     Qd3 = np.vstack([Qd, Qd, Qd])
@@ -256,33 +267,13 @@ def fanuc_inverse(cyc, payload_kg):
     return tau, omega
 
 
-def humanoid_inverse(model, joints_23, cyc, payload_kg):
-    """Deterministic inverse dynamics for a standing humanoid in double
-    stance. The choreography is prescribed in joint space with the base
-    following the measured leg shortening. mj_inverse (force-free) gives the
-    generalized force required on every DOF including the 6 floating-base
-    rows; that base wrench can only be supplied by the ground, so it is
-    distributed onto four contact points (toe + heel per foot, at sole
-    level) by a minimum-norm least-squares solve of the stacked contact
-    Jacobians — the standard contact-consistent inverse dynamics reduction.
-    The contact forces' contribution is subtracted from the joint rows,
-    leaving actuator torques. Residual base wrench after the solve is
-    reported and gated (~0 by construction). Same deterministic philosophy
-    as the fixed-base FANUC path: no controller, no tuning, exact payload
-    affinity (every step is linear in the attached hand mass)."""
-    hands = hand_body_ids(model)
-    if payload_kg > 0 and hands:
-        for side, bid in hands.items():
-            model.body_mass[bid] += payload_kg / len(hands)
-    # ground reaction comes from the explicit contact solve below — MuJoCo's
-    # own contact/limit constraint forces must not leak into qfrc_inverse
-    # (a target grazing a joint limit would otherwise appear as a phantom
-    # constraint torque, the same failure mode the FANUC degree-limit bug
-    # produced)
-    model.opt.disableflags |= (mujoco.mjtDisableBit.mjDSBL_CONTACT
-                               | mujoco.mjtDisableBit.mjDSBL_LIMIT)
-    data = mujoco.MjData(model)
-
+def build_hum_traj(model, data, cyc):
+    """Prescribed joint-space trajectory for a standing humanoid duty:
+    choreography targets clamped to the model's own joint ranges, base
+    height following the kinematically measured leg shortening, periodic
+    smoothing. Shared by the inverse-dynamics solver and the skeleton
+    exporter so the rendered figure IS the simulated one.
+    Returns (Q [n x nq], jadr {name: (qposadr, dofadr)}, feet body ids, free)."""
     jadr = {}
     for i in range(model.njnt):
         nm = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, i) or ""
@@ -295,7 +286,6 @@ def humanoid_inverse(model, joints_23, cyc, payload_kg):
 
     P = cyc["pose"]
     n = N_GRID
-    nv = model.nv
     # reference stand: keyframe if present, else qpos0
     if model.nkey:
         q_ref = model.key_qpos[0].copy()
@@ -339,7 +329,39 @@ def humanoid_inverse(model, joints_23, cyc, payload_kg):
         k = np.ones(w) / w
         Ts = np.apply_along_axis(lambda c: np.convolve(c, k, mode="same"), 0, T)
         return Ts[n:2 * n]
-    Q = smooth_periodic(Q)
+    return smooth_periodic(Q), jadr, feet, free
+
+
+def humanoid_inverse(model, joints_23, cyc, payload_kg):
+    """Deterministic inverse dynamics for a standing humanoid in double
+    stance. The choreography is prescribed in joint space with the base
+    following the measured leg shortening. mj_inverse (force-free) gives the
+    generalized force required on every DOF including the 6 floating-base
+    rows; that base wrench can only be supplied by the ground, so it is
+    distributed onto four contact points (toe + heel per foot, at sole
+    level) by a minimum-norm least-squares solve of the stacked contact
+    Jacobians — the standard contact-consistent inverse dynamics reduction.
+    The contact forces' contribution is subtracted from the joint rows,
+    leaving actuator torques. Residual base wrench after the solve is
+    reported and gated (~0 by construction). Same deterministic philosophy
+    as the fixed-base FANUC path: no controller, no tuning, exact payload
+    affinity (every step is linear in the attached hand mass)."""
+    hands = hand_body_ids(model)
+    if payload_kg > 0 and hands:
+        for side, bid in hands.items():
+            model.body_mass[bid] += payload_kg / len(hands)
+    # ground reaction comes from the explicit contact solve below — MuJoCo's
+    # own contact/limit constraint forces must not leak into qfrc_inverse
+    # (a target grazing a joint limit would otherwise appear as a phantom
+    # constraint torque, the same failure mode the FANUC degree-limit bug
+    # produced)
+    model.opt.disableflags |= (mujoco.mjtDisableBit.mjDSBL_CONTACT
+                               | mujoco.mjtDisableBit.mjDSBL_LIMIT)
+    data = mujoco.MjData(model)
+
+    Q, jadr, feet, free = build_hum_traj(model, data, cyc)
+    n = N_GRID
+    nv = model.nv
 
     # periodic velocities/accelerations in tangent space (quat constant)
     dt = cyc["cycle_s"] / n
@@ -391,6 +413,105 @@ def humanoid_inverse(model, joints_23, cyc, payload_kg):
             tau[f, k] = qfrc[da]
             omega[f, k] = data.qvel[da]
     return tau, omega, (float(np.mean(base_resid)) if base_resid else 0.0)
+
+
+# ---------------------------------------------------------------- skeleton export
+SKEL_DIR = os.path.join(PARAMS_DIR, "generated", "mj_skel")
+N_SKEL = 40          # rendered frames per cycle (subsampled from N_GRID)
+
+
+def _r3(p):
+    return [round(float(x), 3) for x in p]
+
+
+def export_skeleton(rk: str, ak: str, cyc) -> dict:
+    """Per-frame world positions of every modeled joint plus body markers,
+    replayed from the SAME prescribed trajectory the inverse dynamics used —
+    the rendered skeleton is the simulated one, not an illustration."""
+    if rk == "fanuc_m10id12":
+        model = mujoco.MjModel.from_xml_string(build_fanuc_xml())
+        data = mujoco.MjData(model)
+        robot = robots_mod.build(rk)
+        n = len(cyc["t"])
+        Q = build_fanuc_traj(cyc)
+        joints = ["J1", "J2", "J3", "J4", "J5", "J6"]
+        jid = {j: mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, j) for j in joints}
+        tool = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "tool")
+        out_j = {j: [] for j in joints}
+        marks = {"tool": [], "base_top": []}
+        step = max(1, n // N_SKEL)
+        for f in range(0, n, step):
+            data.qpos[:] = Q[f]
+            mujoco.mj_forward(model, data)
+            for j in joints:
+                out_j[j].append(_r3(data.xanchor[jid[j]]))
+            marks["tool"].append(_r3(data.xpos[tool]))
+            marks["base_top"].append(_r3([0, 0, robot["geom"]["base_h"]]))
+        return dict(joints=out_j, marks=marks, n=len(marks["tool"]))
+
+    model = build_g1() if rk == "unitree_g1" else mujoco.MjModel.from_xml_string(build_x2_xml())
+    data = mujoco.MjData(model)
+    Q, jadr, feet, free = build_hum_traj(model, data, cyc)
+    robot = robots_mod.build(rk)
+    jid = {}
+    for i in range(model.njnt):
+        nm = (mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, i) or "").replace("_joint", "")
+        jid[nm] = i
+    hands = hand_body_ids(model)
+    f_left = [f for f in feet if "left" in (mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, f) or "")]
+    f_right = [f for f in feet if f not in f_left]
+    foot_b = {"left": max(f_left), "right": max(f_right)}
+    pelvis = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
+    torso = -1
+    for i in range(model.nbody):
+        if "torso" in (mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, i) or ""):
+            torso = i
+            break
+    head_h = 0.35 if rk == "unitree_g1" else 0.32   # torso frame -> head centre
+    out_j = {j: [] for j in robot["joints"]}
+    marks = {k: [] for k in ("pelvis", "head", "l_hand", "r_hand",
+                             "l_heel", "r_heel", "l_toe", "r_toe", "chest")}
+    step = max(1, N_GRID // N_SKEL)
+    for f in range(0, N_GRID, step):
+        data.qpos[:] = Q[f]
+        mujoco.mj_forward(model, data)
+        for j in robot["joints"]:
+            out_j[j].append(_r3(data.xanchor[jid[j]]))
+        marks["pelvis"].append(_r3(data.xpos[pelvis]))
+        R = data.xmat[torso].reshape(3, 3)
+        marks["head"].append(_r3(data.xpos[torso] + R @ [0.0, 0.0, head_h]))
+        marks["chest"].append(_r3(data.xpos[torso] + R @ [0.0, 0.0, head_h * 0.55]))
+        for side, key in (("left", "l_hand"), ("right", "r_hand")):
+            marks[key].append(_r3(data.xpos[hands[side]]))
+        for side, kh, kt in (("left", "l_heel", "l_toe"), ("right", "r_heel", "r_toe")):
+            fb = foot_b[side]
+            Rf = data.xmat[fb].reshape(3, 3)
+            p = data.xpos[fb]
+            marks[kh].append(_r3(p + Rf @ [-0.05, 0.0, -0.03]))
+            marks[kt].append(_r3(p + Rf @ [0.14, 0.0, -0.03]))
+    return dict(joints=out_j, marks=marks, n=len(marks["pelvis"]))
+
+
+def export_all_skeletons():
+    os.makedirs(SKEL_DIR, exist_ok=True)
+    actions = load("actions.yaml")
+    for rk in ("unitree_g1", "agibot_x2", "fanuc_m10id12"):
+        robot = robots_mod.build(rk)
+        for ak in ACTIONS:
+            cpm = float(actions[ak]["cycles_per_min"])
+            if robot.get("kind") == "humanoid":
+                cyc = hum.build_cycle(robot, ak, cpm)
+            else:
+                cyc = duty_mod.build_cycle(actions[ak], robot["joints"],
+                                           robot["ranges_rad"], robot["speeds_rad"])
+            sk = export_skeleton(rk, ak, cyc)
+            sk["source"] = ("mujoco_menagerie unitree_g1 (official)" if rk == "unitree_g1"
+                            else "authored MJCF: X1-URDF leg chain + proxy arms" if rk == "agibot_x2"
+                            else "authored MJCF from provenance geometry")
+            sk["cycle_s"] = cyc["cycle_s"]
+            path = os.path.join(SKEL_DIR, f"{rk}__{ak}.json")
+            json.dump(sk, open(path, "w"))
+            print(f"[skel {rk}/{ak}] {sk['n']} frames -> {path}")
 
 
 # ---------------------------------------------------------------- driver
@@ -456,5 +577,9 @@ def run_robot(rk: str):
 
 if __name__ == "__main__":
     import sys
-    for rk in (sys.argv[1:] or ["unitree_g1", "agibot_x2", "fanuc_m10id12"]):
-        run_robot(rk)
+    if "--skel" in sys.argv:
+        export_all_skeletons()
+    else:
+        for rk in (sys.argv[1:] or ["unitree_g1", "agibot_x2", "fanuc_m10id12"]):
+            run_robot(rk)
+        export_all_skeletons()

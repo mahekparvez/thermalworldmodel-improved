@@ -47,10 +47,10 @@
   .payload{flex:1; max-width:320px}
   .main{display:grid; grid-template-columns:minmax(400px,45%) 1fr; gap:12px; padding:0 18px 18px; align-items:start}
   .scopecard{background:var(--panel); border:1px solid var(--hair); border-radius:6px; padding:10px; display:flex; flex-direction:column}
-  .scopewrap{position:relative; height:clamp(340px, calc(100vh - 470px), 540px); background:var(--scope); border-radius:5px; overflow:hidden;
+  .scopewrap{position:relative; height:clamp(340px, calc(100vh - 470px), 540px); background:#e6edf3; border-radius:5px; overflow:hidden;
     box-shadow:inset 0 1px 8px rgba(0,0,0,.5)}
   #scope{width:100%; height:100%; display:block}
-  .scope-legend{position:absolute; left:12px; bottom:12px; color:var(--scope-ink); font-size:11px}
+  .scope-legend{position:absolute; left:12px; bottom:12px; color:#4e5a66; font-size:11px}
   .scope-legend .bar{width:150px; height:7px; border-radius:4px; margin:5px 0 3px;
     background:linear-gradient(90deg,#3987e5,#199e70,#c98500,#ec835a,#d03b3b)}
   .scope-legend .lab{display:flex; justify-content:space-between; font-family:var(--mono); font-size:10px; opacity:.8}
@@ -59,10 +59,9 @@
   .timebox label{font-size:11.5px; color:var(--muted)}
   .timebox input[type=range]{flex:1; min-width:130px}
   .timebox .jumps{display:flex; gap:5px}
-  .timebox .jumps button, .timebox #playBtn, .timebox #lblBtn{border:1px solid var(--hair); background:var(--panel2); color:var(--ink);
+  .timebox .jumps button, .timebox #playBtn{border:1px solid var(--hair); background:var(--panel2); color:var(--ink);
     font:inherit; font-size:12px; padding:4px 9px; border-radius:4px; cursor:pointer}
-  .timebox .jumps button:hover, .timebox #playBtn:hover, .timebox #lblBtn:hover{border-color:var(--accent); color:var(--accent)}
-  .timebox #lblBtn.on{background:var(--accent); color:#fff; border-color:var(--accent)}
+  .timebox .jumps button:hover, .timebox #playBtn:hover{border-color:var(--accent); color:var(--accent)}
   .statusbox{margin-top:10px; border:1px solid var(--hair); border-radius:5px; background:var(--panel2);
     padding:9px 12px; font-size:12.5px; line-height:1.6; max-height:190px; overflow-y:auto}
   .statusbox .h{font-size:11px; color:var(--muted); margin-bottom:4px; font-weight:600}
@@ -150,7 +149,6 @@
       <span class="readout" id="clock">15.0 min</span>
       <input type="range" id="tSlider" min="0" max="60" step="0.25" value="15" aria-label="Elapsed duty, minutes">
       <button id="playBtn">Play</button>
-      <button id="lblBtn" title="Motor callout labels">Labels</button>
       <div class="jumps">
         <button data-jump="5">5</button><button data-jump="15">15</button>
         <button data-jump="30">30</button><button data-jump="60">60 min</button>
@@ -170,7 +168,7 @@
 const $=q=>document.querySelector(q);
 const SERIES=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#4a3aa7'];
 let D=null;
-let S={robot:'unitree_g1', action:'carton_pick_place', payload:6, ambient:25, k:1.0, t_min:15, tab:'Joints', playing:false, labels:true};
+let S={robot:'unitree_g1', action:'carton_pick_place', payload:6, ambient:25, k:1.0, t_min:15, tab:'Joints', playing:false};
 let CACHE=null, SUST=null;
 
 /* ------------- physics (JS port of src/*.py; k = drive current scale) ------------- */
@@ -308,216 +306,214 @@ function refreshControls(){
   seg($('#segTask'),Object.entries(D.actions).map(([k,a])=>[k,a.label.split(' (')[0]]),S.action,k=>{S.action=k;update();});
 }
 
-/* ------------- scope drawing ------------- */
-let animFrame=0, jointHits=[];
-const COSMETIC={unitree_g1:{head:9,torsoW:9,shW:0.335,hipScale:2.2,legW:6.5},
-                agibot_x2:{head:12,torsoW:12,shW:0.295,hipScale:1.55,legW:8}};
-function segLerp(a,b,f){return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f];}
+/* ------------- scope drawing: MuJoCo-style scene ------------------------
+   The skeleton is NOT drawn from cosmetic proportions: every frame is the
+   projected world pose exported from the MuJoCo models themselves
+   (R.skel[action].joints = per-frame xanchor of every modeled joint,
+   R.skel[action].marks = body markers), replayed from the same prescribed
+   trajectory the inverse-dynamics torques came from. ------------------- */
+let animFrame=0, animPhase=0, jointHits=[];
+const CAM=(()=>{const th=0.62, el=0.30;
+  const ct=Math.cos(th),st=Math.sin(th),ce=Math.cos(el),se=Math.sin(el);
+  return {r:[-st,ct,0], u:[-se*ct,-se*st,ce], d:[ce*ct,ce*st,se]};})();
+const BODYCOL={unitree_g1:{main:'#3a3f46',dark:'#1e2126',hi:'#616a75'},
+               agibot_x2:{main:'#d3d7db',dark:'#8f979f',hi:'#f7f9fb'},
+               fanuc_m10id12:{main:'#f2b81d',dark:'#96700a',hi:'#ffd75f'}};
+function lerp3(a,b,t){return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];}
 
 function drawScope(){
   const cv=$('#scope'),wrap=cv.parentElement;
   const W=wrap.clientWidth,H=wrap.clientHeight;
   cv.width=W*devicePixelRatio; cv.height=H*devicePixelRatio;
   const ctx=cv.getContext('2d'); ctx.scale(devicePixelRatio,devicePixelRatio);
-  ctx.clearRect(0,0,W,H);
-  const R=D.robots[S.robot], dy=R.duty[S.action];
+  const R=D.robots[S.robot], dy=R.duty[S.action], sk=R.skel[S.action];
   const n=dy.t.length, fi=animFrame%n;
   const temps=CACHE?tempsAt(CACHE,S.t_min):null;
   const MONO=getComputedStyle(document.body).getPropertyValue('--mono');
+  const col=BODYCOL[S.robot];
   jointHits=[];
-  const dotR=(ji,x,y,r)=>{
-    const act=R.act[R.joints[ji]];
-    const T=temps?temps[ji][0]:S.ambient;
-    ctx.beginPath();ctx.arc(x,y,r,0,7);
-    ctx.fillStyle=tempColor(T,act.T_crit,S.ambient);ctx.fill();
-    const dmg=CACHE?damageAt(CACHE.joints[ji],S.t_min):0;
-    ctx.lineWidth=1.4;ctx.strokeStyle=dmg>=1?'#e05555':'rgba(255,255,255,.3)';ctx.stroke();
-    jointHits.push({x,y,r:r+4,ji,T});
+
+  // --- interpolated skeleton frame from the MuJoCo export ---
+  const NF=sk.n, fF=animPhase*NF, f0=Math.floor(fF)%NF, f1=(f0+1)%NF, ft=fF-f0;
+  const J=nm=>lerp3(sk.joints[nm][f0],sk.joints[nm][f1],ft);
+  const M=nm=>lerp3(sk.marks[nm][f0],sk.marks[nm][f1],ft);
+
+  // --- camera (fixed 3/4 view, mild perspective) ---
+  const hum=R.kind==='humanoid';
+  const pv=hum?[0.10,0,0.58]:[0.55,0.30,0.78];
+  const s=hum?H*0.55:Math.min(W,H)*0.36;
+  const cx=W*0.53, cy=H*0.50, FOV=7.0;
+  const P3=p=>{
+    const x=p[0]-pv[0], y=p[1]-pv[1], z=p[2]-pv[2];
+    const dep=x*CAM.d[0]+y*CAM.d[1]+z*CAM.d[2];
+    const k=FOV/(FOV-dep);
+    return [cx+s*k*(x*CAM.r[0]+y*CAM.r[1]), cy-s*k*(x*CAM.u[0]+y*CAM.u[1]+z*CAM.u[2]), dep, k];
   };
-  const bone=(p1,p2,w)=>{ctx.strokeStyle='#484f56';ctx.lineWidth=w;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(...p1);ctx.lineTo(...p2);ctx.stroke();};
-  // technical-illustration limb: outlined capsule (line-art on the dark scope)
-  const limb=(p1,p2,w1,w2)=>{
-    const dx=p2[0]-p1[0],dy=p2[1]-p1[1],L=Math.hypot(dx,dy)||1;
-    const nx=-dy/L,ny=dx/L;
-    ctx.beginPath();
-    ctx.moveTo(p1[0]+nx*w1,p1[1]+ny*w1);
-    ctx.lineTo(p2[0]+nx*w2,p2[1]+ny*w2);
-    ctx.arc(p2[0],p2[1],w2,Math.atan2(ny,nx),Math.atan2(-ny,-nx),false);
-    ctx.lineTo(p1[0]-nx*w1,p1[1]-ny*w1);
-    ctx.arc(p1[0],p1[1],w1,Math.atan2(-ny,-nx),Math.atan2(ny,nx),false);
+
+  // --- sky + checker floor (the MuJoCo scene) ---
+  const sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#c3d2e0');sky.addColorStop(0.55,'#e6edf3');sky.addColorStop(1,'#f2f5f8');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  const T=0.35, EXT=hum?1.6:2.1;
+  for(let i=Math.round(-EXT/T);i<EXT/T;i++)for(let j=Math.round(-EXT/T);j<EXT/T;j++){
+    const c=[[i*T,j*T,0],[i*T+T,j*T,0],[i*T+T,j*T+T,0],[i*T,j*T+T,0]].map(P3);
+    ctx.beginPath();ctx.moveTo(c[0][0],c[0][1]);
+    for(let q=1;q<4;q++)ctx.lineTo(c[q][0],c[q][1]);
     ctx.closePath();
-    ctx.fillStyle='rgba(60,66,72,.35)';ctx.fill();
-    ctx.strokeStyle='#9aa3ab';ctx.lineWidth=1.3;ctx.stroke();
-  };
-  const rod=(p1,p2)=>{ctx.strokeStyle='#7d868f';ctx.lineWidth=1.2;ctx.setLineDash([3,2]);
-    ctx.beginPath();ctx.moveTo(...p1);ctx.lineTo(...p2);ctx.stroke();ctx.setLineDash([]);};
-  const payloadBox=(cx,cy,kg,carrying)=>{
-    if(!carrying||kg<=0)return;
-    const s=8+9*Math.cbrt(Math.max(kg,0.05));
-    ctx.fillStyle='#7a6f5d';ctx.fillRect(cx-s/2,cy-s/2,s,s);
-    ctx.strokeStyle='#2c2c2a';ctx.strokeRect(cx-s/2,cy-s/2,s,s);
-    ctx.fillStyle='#d8d2c6';ctx.font='10px '+MONO;
-    ctx.textAlign='center';ctx.fillText(kg.toFixed(kg<1?2:1)+' kg',cx,cy-s/2-5);ctx.textAlign='left';
-  };
-  const props=(oy,sc,ox)=>{
-    ctx.strokeStyle='#2f3439';ctx.lineWidth=1.5;
-    if(S.action==='carton_pick_place'){
-      const y=oy-0.55*sc;ctx.beginPath();ctx.moveTo(ox+0.55*sc,y);ctx.lineTo(W-14,y);ctx.stroke();
-      for(let x=ox+0.6*sc;x<W-20;x+=18){ctx.beginPath();ctx.arc(x,y+6,4,0,7);ctx.stroke();}
-    }else if(S.action==='belt_transfer'){
-      const y=oy-0.62*sc;
-      ctx.beginPath();ctx.moveTo(ox+0.5*sc,y);ctx.lineTo(W-14,y);ctx.stroke();
-      ctx.beginPath();ctx.moveTo(14,y);ctx.lineTo(ox-0.5*sc,y);ctx.stroke();
-      for(let x=ox+0.55*sc;x<W-20;x+=18){ctx.beginPath();ctx.arc(x,y+6,4,0,7);ctx.stroke();}
-      for(let x=ox-0.55*sc;x>20;x-=18){ctx.beginPath();ctx.arc(x,y+6,4,0,7);ctx.stroke();}
-    }else{
-      const bx=ox+0.62*sc;let y=oy;
-      for(let r=0;r<3;r++){const wdt=0.34*sc-r*8;ctx.strokeRect(bx,y-14,wdt,12);y-=16;}
+    const far=Math.max(0,Math.min(1,(1.2-(c[0][2]+c[2][2])/2)/2.4));
+    ctx.fillStyle=((i+j)&1)?`rgba(148,164,180,${0.55+0.35*(1-far)})`:`rgba(174,189,203,${0.5+0.3*(1-far)})`;
+    ctx.fill();
+  }
+
+  // --- primitive list, painter's algorithm ---
+  const prims=[];
+  const cap=(p1,p2,r,c,extra)=>prims.push(Object.assign({t:'cap',p1,p2,r,c},extra));
+  const sph=(p,r,c,extra)=>prims.push(Object.assign({t:'sph',p,r,c},extra));
+  const box=(c3,h,c)=>prims.push({t:'box',p:c3,h,c});
+  const dot=(p,ji,rr)=>prims.push({t:'dot',p,ji,rr});
+  const shadow=(p,r)=>{const q=P3([p[0],p[1],0]);
+    ctx.beginPath();ctx.ellipse(q[0],q[1],r*s*q[3],r*s*q[3]*0.32,0,0,7);
+    ctx.fillStyle='rgba(40,55,70,.13)';ctx.fill();};
+
+  // --- task props (3D boxes on the floor) ---
+  const propC='#aab6c1';
+  if(hum){
+    if(S.action==='carton_pick_place') box([0.88,-0.15,0.26],[0.15,0.62,0.26],propC);
+    else if(S.action==='belt_transfer'){box([0.85,0.42,0.30],[0.14,0.38,0.30],propC);box([0.85,-0.42,0.30],[0.14,0.38,0.30],propC);}
+    else {box([0.85,-0.1,0.07],[0.24,0.20,0.07],'#c9b78f');box([0.85,-0.1,0.20],[0.18,0.15,0.06],'#c2ae82');}
+  }else{
+    if(S.action==='carton_pick_place') box([1.45,0.3,0.34],[0.18,0.7,0.34],propC);
+    else if(S.action==='belt_transfer'){box([1.45,-0.15,0.34],[0.18,0.5,0.34],propC);box([0.6,1.2,0.34],[0.5,0.18,0.34],propC);}
+    else {box([1.4,0.3,0.09],[0.28,0.24,0.09],'#c9b78f');box([1.4,0.3,0.25],[0.21,0.18,0.06],'#c2ae82');}
+  }
+
+  // --- robot body from the exported MuJoCo pose ---
+  const seg3={};   // named bones for the motor-layout fractions
+  if(hum){
+    const g1=S.robot==='unitree_g1';
+    const rr=g1?{th:0.052,sh:0.043,ua:0.031,fa:0.027,to:0.082,hd:0.078,pe:0.055}
+               :{th:0.058,sh:0.049,ua:0.034,fa:0.030,to:0.095,hd:0.088,pe:0.062};
+    const pel=M('pelvis'), chest=M('chest'), head=M('head');
+    cap(pel,chest,rr.to,col);                       // torso
+    sph(head,rr.hd,col);                            // head
+    cap(J('left_hip_pitch'),J('right_hip_pitch'),rr.pe,col);   // pelvis bar
+    cap(J('left_shoulder_pitch'),J('right_shoulder_pitch'),rr.to*0.55,col); // shoulder bar
+    for(const sd of ['left','right']){
+      const hip=J(sd+'_hip_pitch'), knee=J(sd+'_knee'), ank=J(sd+'_ankle_pitch');
+      const shp=J(sd+'_shoulder_pitch'), elb=J(sd+'_elbow'), hnd=M(sd[0]+'_hand');
+      const heel=M(sd[0]+'_heel'), toe=M(sd[0]+'_toe');
+      cap(hip,knee,rr.th,col); cap(knee,ank,rr.sh,col);
+      cap(heel,toe,0.030,col);                      // foot
+      cap(shp,elb,rr.ua,col); cap(elb,hnd,rr.fa,col);
+      sph(hnd,0.032,col);
+      shadow([(heel[0]+toe[0])/2,(heel[1]+toe[1])/2],0.13);
+      seg3[sd+'_thigh']=[hip,knee]; seg3[sd+'_shin']=[knee,ank];
+      seg3[sd+'_upperarm']=[shp,elb]; seg3[sd+'_forearm']=[elb,hnd];
     }
-  };
-  ctx.fillStyle='#7d868f';ctx.font='11px '+MONO;ctx.textAlign='right';
+    seg3.torso=[pel,chest];
+    if(dy.loaded[fi]&&CACHE&&CACHE.m>0){
+      const l=M('l_hand'),r=M('r_hand');
+      const a=0.05+0.045*Math.cbrt(CACHE.m);
+      box([(l[0]+r[0])/2+0.03,(l[1]+r[1])/2,(l[2]+r[2])/2],[a,a,a],'#b39763');
+    }
+  }else{
+    const bt=M('base_top'), j2=J('J2'), j3=J('J3'), j4=J('J4'), j5=J('J5'), j6=J('J6'), tool=M('tool');
+    cap([0,0,0],[bt[0],bt[1],bt[2]],0.115,col);      // base pedestal
+    cap(bt,j2,0.092,col);                            // carousel -> shoulder
+    cap(j2,j3,0.072,col);                            // upper arm
+    cap(j3,j4,0.062,col); cap(j4,j5,0.055,col);      // forearm
+    cap(j5,j6,0.045,col); cap(j6,tool,0.036,col);    // wrist -> flange
+    sph(tool,0.035,{main:'#6b7178',dark:'#3a3f44',hi:'#9aa1a8'});
+    shadow([0,0],0.26); shadow([tool[0],tool[1]],0.08);
+    if(dy.loaded[fi]&&CACHE&&CACHE.m>0){
+      const a=0.05+0.045*Math.cbrt(CACHE.m);
+      box([tool[0],tool[1],tool[2]-a-0.02],[a,a,a],'#b39763');
+    }
+  }
+
+  // --- motor dots: layout fractions along the real bones (URDF positions) ---
+  if(hum){
+    R.joints.forEach((jn,ji)=>{
+      const l=R.layout&&R.layout[jn]; if(!l)return;
+      const sd=jn.startsWith('left')?'left':jn.startsWith('right')?'right':'';
+      const sp=seg3[sd?sd+'_'+l.seg:l.seg]; if(!sp)return;
+      let p=lerp3(sp[0],sp[1],Math.min(l.frac,1));
+      if(l.off)p=[p[0],p[1]+(sd==='left'?l.off:-l.off),p[2]];
+      if(l.rod)prims.push({t:'rod',p1:p,p2:sp[1]});
+      dot(p,ji,(l.frac===0||l.frac>=1)?6:4.8);
+    });
+  }else{
+    const rad=[7,6.5,6,5.5,5,4.6];
+    R.joints.forEach((jn,ji)=>dot(J(jn),ji,rad[ji]));
+  }
+
+  // --- render, far to near ---
+  const depth=pr=>pr.t==='cap'||pr.t==='rod'
+      ? (P3(pr.p1)[2]+P3(pr.p2)[2])/2
+      : P3(pr.p)[2]+(pr.t==='dot'?0.04:0);
+  prims.sort((a,b)=>depth(a)-depth(b));
+  const shade=(hex,f)=>{const v=parseInt(hex.slice(1),16);
+    const r=Math.min(255,((v>>16)&255)*f),g=Math.min(255,((v>>8)&255)*f),b=Math.min(255,(v&255)*f);
+    return `rgb(${r|0},${g|0},${b|0})`;};
+  for(const pr of prims){
+    if(pr.t==='cap'){
+      const a=P3(pr.p1), b=P3(pr.p2), w=pr.r*s*(a[3]+b[3]);
+      ctx.lineCap='round';
+      ctx.strokeStyle=pr.c.dark;ctx.lineWidth=w+2.6;
+      ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+      ctx.strokeStyle=pr.c.main;ctx.lineWidth=w;
+      ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+      let nx=-(b[1]-a[1]),ny=b[0]-a[0];const L=Math.hypot(nx,ny)||1;nx/=L;ny/=L;
+      if(nx*-0.5+ny*-0.87<0){nx=-nx;ny=-ny;}
+      const off=w*0.22;
+      ctx.globalAlpha=0.5;ctx.strokeStyle=pr.c.hi;ctx.lineWidth=w*0.34;
+      ctx.beginPath();ctx.moveTo(a[0]+nx*off,a[1]+ny*off);ctx.lineTo(b[0]+nx*off,b[1]+ny*off);ctx.stroke();
+      ctx.globalAlpha=1;
+    }else if(pr.t==='sph'){
+      const p=P3(pr.p), r=pr.r*s*p[3];
+      const gr=ctx.createRadialGradient(p[0]-r*0.35,p[1]-r*0.4,r*0.15,p[0],p[1],r);
+      gr.addColorStop(0,pr.c.hi);gr.addColorStop(0.55,pr.c.main);gr.addColorStop(1,pr.c.dark);
+      ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.fillStyle=gr;ctx.fill();
+      ctx.strokeStyle=pr.c.dark;ctx.lineWidth=1;ctx.stroke();
+    }else if(pr.t==='box'){
+      const c3=pr.p,h=pr.h;
+      const V=(sx,sy,sz)=>P3([c3[0]+sx*h[0],c3[1]+sy*h[1],c3[2]+sz*h[2]]);
+      const quad=(a,b,c,d,fill)=>{ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);
+        ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();
+        ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle='rgba(50,60,70,.35)';ctx.lineWidth=0.8;ctx.stroke();};
+      quad(V(1,-1,1),V(1,1,1),V(-1,1,1),V(-1,-1,1),shade(pr.c,1.12));           // top
+      if(CAM.d[0]>0)quad(V(1,-1,-1),V(1,1,-1),V(1,1,1),V(1,-1,1),shade(pr.c,0.96));  // +x face
+      if(CAM.d[1]>0)quad(V(-1,1,-1),V(1,1,-1),V(1,1,1),V(-1,1,1),shade(pr.c,0.84));  // +y face
+    }else if(pr.t==='rod'){
+      const a=P3(pr.p1),b=P3(pr.p2);
+      ctx.strokeStyle='rgba(70,80,92,.75)';ctx.lineWidth=1.4;ctx.setLineDash([4,3]);
+      ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);
+    }else if(pr.t==='dot'){
+      const p=P3(pr.p), r=pr.rr*p[3];
+      const act=R.act[R.joints[pr.ji]];
+      const Tw=temps?temps[pr.ji][0]:S.ambient;
+      ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);
+      ctx.fillStyle=tempColor(Tw,act.T_crit,S.ambient);ctx.fill();
+      const dmg=CACHE?damageAt(CACHE.joints[pr.ji],S.t_min):0;
+      ctx.lineWidth=1.6;ctx.strokeStyle=dmg>=1?'#e05555':'rgba(255,255,255,.85)';ctx.stroke();
+      ctx.lineWidth=0.8;ctx.strokeStyle='rgba(30,40,50,.5)';
+      ctx.beginPath();ctx.arc(p[0],p[1],r+1.2,0,7);ctx.stroke();
+      jointHits.push({x:p[0],y:p[1],r:r+5,ji:pr.ji,T:Tw});
+    }
+  }
+  if(!hum){ // small axis tags, dark on the light scene
+    ctx.fillStyle='#4e5a66';ctx.font='10px '+MONO;
+    R.joints.forEach((jn,ji)=>{const p=P3(J(jn));ctx.fillText(jn,p[0]+9,p[1]+3);});
+  }
+  if(hum&&dy.loaded[fi]&&CACHE&&CACHE.m>0){
+    const l=M('l_hand'),r=M('r_hand'),p=P3([(l[0]+r[0])/2,(l[1]+r[1])/2,(l[2]+r[2])/2+0.11]);
+    ctx.fillStyle='#5d554a';ctx.font='10px '+MONO;ctx.textAlign='center';
+    ctx.fillText(CACHE.m.toFixed(CACHE.m<1?2:1)+' kg',p[0],p[1]);ctx.textAlign='left';
+  }
+  ctx.fillStyle='#5d6a76';ctx.font='11px '+MONO;ctx.textAlign='right';
   ctx.fillText(R.name+' · '+D.actions[S.action].label.split(' (')[0].toLowerCase()+' · cycle '+dy.cycle_s.toFixed(1)+' s',W-12,H-26);
   if(dy.engine)ctx.fillText(dy.engine.split(',')[0]+' · '+(dy.engine_source||'').split(' (')[0],W-12,H-12);
   ctx.textAlign='left';
-
-  if(R.kind==='humanoid'){
-    const cos=COSMETIC[S.robot];
-    const P=dy.pose, cr=P.crouch[fi], lift=P.lift[fi], waist=P.waist[fi], sway=P.sway[fi];
-    const g=R.geom, jidx={};R.joints.forEach((j,i)=>jidx[j]=i);
-    const legLen=g.thigh+g.shin;
-    const stand=legLen*Math.cos(0.28*cr*2.2);
-    const total=legLen+g.torso+0.18;
-    const sc=Math.min(W,H)*0.70/total, ox=W*0.5+sway*10, oy=H*0.90;
-    const X=(x,y)=>[ox+x*sc, oy-y*sc];
-    const hipW=g.hip_width*cos.hipScale;
-    props(oy,sc,ox);
-    ctx.strokeStyle='#2f3439';ctx.beginPath();ctx.moveTo(W*0.08,oy+2);ctx.lineTo(W*0.92,oy+2);ctx.stroke();
-    const hips={},knees={},feet={};
-    const lw=cos.legW;
-    for(const [ki,side] of [[0,'left'],[1,'right']]){
-      const sgn=ki===0?-1:1;
-      hips[side]=[sgn*hipW/2, stand];
-      knees[side]=[sgn*(hipW/2+(0.08+0.45*cr)*0.35), stand*0.5];
-      feet[side]=[sgn*hipW*0.8,0];
-      limb(X(...hips[side]),X(...knees[side]),lw+2,lw);          // thigh shell
-      limb(X(...knees[side]),X(...feet[side]),lw,lw-2);          // calf shell
-      // shoe
-      const f=X(...feet[side]);
-      ctx.beginPath();ctx.moveTo(f[0]-14,f[1]+2);ctx.lineTo(f[0]+20,f[1]+2);
-      ctx.quadraticCurveTo(f[0]+24,f[1]-4,f[0]+14,f[1]-9);ctx.lineTo(f[0]-10,f[1]-9);
-      ctx.closePath();ctx.fillStyle='rgba(60,66,72,.35)';ctx.fill();
-      ctx.strokeStyle='#9aa3ab';ctx.lineWidth=1.3;ctx.stroke();
-    }
-    const shY=stand+g.torso, shear=Math.sin(waist)*0.10;
-    const neck=[shear*0.5,shY], pelvisC=[0,stand];
-    // pelvis block
-    limb(X(-hipW/2,stand),X(hipW/2,stand),cos.torsoW*0.9,cos.torsoW*0.9);
-    // torso shell: trapezoid, wider at shoulders
-    {
-      const pL=X(-hipW*0.42,stand+0.02),pR=X(hipW*0.42,stand+0.02);
-      const sL=X(-cos.shW/2+shear,shY+0.02),sR=X(cos.shW/2+shear*1.6,shY+0.02);
-      ctx.beginPath();ctx.moveTo(...pL);ctx.lineTo(...sL);ctx.lineTo(...sR);ctx.lineTo(...pR);ctx.closePath();
-      ctx.fillStyle='rgba(60,66,72,.35)';ctx.fill();ctx.strokeStyle='#9aa3ab';ctx.lineWidth=1.3;ctx.stroke();
-      // chest panel detail
-      const c1=X(shear*0.4-0.05,shY-0.05),c2=X(shear*0.4+0.05,shY-0.05),c3=X(shear*0.4+0.04,stand+g.torso*0.35),c4=X(shear*0.4-0.04,stand+g.torso*0.35);
-      ctx.beginPath();ctx.moveTo(...c1);ctx.lineTo(...c2);ctx.lineTo(...c3);ctx.lineTo(...c4);ctx.closePath();
-      ctx.strokeStyle='rgba(154,163,171,.5)';ctx.stroke();
-    }
-    const shW=cos.shW;
-    const shL=[-shW/2+shear,shY], shR=[shW/2+shear*1.6,shY];
-    // head with visor
-    const hd=X(shear*0.8,shY+0.115);
-    ctx.beginPath();ctx.arc(hd[0],hd[1],cos.head+2,0,7);
-    ctx.fillStyle='rgba(60,66,72,.5)';ctx.fill();ctx.strokeStyle='#9aa3ab';ctx.lineWidth=1.3;ctx.stroke();
-    ctx.beginPath();ctx.moveTo(hd[0]-cos.head*0.75,hd[1]-1);ctx.lineTo(hd[0]+cos.head*0.75,hd[1]-1);
-    ctx.strokeStyle='#c9ced4';ctx.lineWidth=S.robot==='unitree_g1'?3:2;ctx.stroke();
-    const arms={};
-    for(const [ki,side,sh] of [[0,'left',shL],[1,'right',shR]]){
-      const sgn=ki===0?-1:1;
-      const el=[sh[0]+sgn*0.10, sh[1]-g.upper_arm*Math.cos(lift*0.8)];
-      const hand=[el[0]+sgn*0.02, el[1]-g.forearm_hand*Math.cos(lift*0.8+0.5)+lift*0.06];
-      limb(X(...sh),X(...el),5.5,4.5);
-      limb(X(...el),X(...hand),4.5,3.5);
-      const hp=X(...hand);
-      ctx.beginPath();ctx.arc(hp[0],hp[1],4.5,0,7);
-      ctx.fillStyle='rgba(60,66,72,.5)';ctx.fill();ctx.strokeStyle='#9aa3ab';ctx.stroke();
-      arms[side]={sh,el,hand};
-    }
-    const hm=segLerp(X(...arms.left.hand),X(...arms.right.hand),0.5);
-    payloadBox(hm[0],hm[1]+4,CACHE?CACHE.m:0,dy.loaded[fi]);
-    // motor dots exactly where the URDF puts each module, riding the skeleton
-    const segPts={torso:[pelvisC,neck]};
-    for(const side of ['left','right']){
-      segPts[side+'_thigh']=[hips[side],knees[side]];
-      segPts[side+'_shin']=[knees[side],feet[side]];
-      segPts[side+'_upperarm']=[arms[side].sh,arms[side].el];
-      segPts[side+'_forearm']=[arms[side].el,arms[side].hand];
-    }
-    const groupAnchors={};
-    R.joints.forEach((jn,ji)=>{
-      const l=R.layout&&R.layout[jn]; if(!l)return;
-      const side=jn.startsWith('left')?'left':jn.startsWith('right')?'right':'';
-      const key=side?side+'_'+l.seg:l.seg;
-      const sp=segPts[key]; if(!sp)return;
-      let p=segLerp(sp[0],sp[1],Math.min(l.frac,1));
-      if(l.off)p=[p[0]+(side==='left'?-1:1)*l.off, p[1]];
-      const px=X(...p);
-      if(l.rod){const foot=X(...sp[1]);rod(px,[foot[0],foot[1]-3]);}
-      const big=(l.frac===0||l.frac>=1);
-      dotR(ji,px[0],px[1],big?6.5:5);
-      const gk=jn.replace(/^(left|right)_/,'');
-      if(side!=='right'){ (groupAnchors[gk]=groupAnchors[gk]||[]).push(px); }
-    });
-    if(S.labels){
-      ctx.font='10.5px system-ui';ctx.fillStyle='#aeb6bd';ctx.strokeStyle='rgba(174,182,189,.5)';ctx.lineWidth=1;
-      const L_LEFT=[['shoulder_pitch','Shoulder joint motor ×3'],['elbow','Elbow joint motor'],['wrist_roll','Wrist motor'],['knee','Knee joint motor']];
-      const L_RIGHT=[['waist_yaw','Waist joint motor ×1'],['hip_pitch','Hip joint motor ×3'],
-        ['ankle_pitch',S.robot==='unitree_g1'?'Ankle motors ×2 — calf-mounted, rod drive':'Ankle joint motor ×2']];
-      let yL=34;
-      for(const [gk,txt] of L_LEFT){const a=(groupAnchors[gk]||[])[0];if(!a)continue;
-        ctx.textAlign='left';ctx.fillText(txt,10,yL+3);
-        ctx.beginPath();ctx.moveTo(10+ctx.measureText(txt).width+5,yL);ctx.lineTo(a[0]-6,a[1]);ctx.stroke();
-        ctx.beginPath();ctx.arc(a[0],a[1],1.6,0,7);ctx.fill();
-        yL+=26;}
-      let yR=34;
-      for(const [gk,txt] of L_RIGHT){const a=(groupAnchors[gk]||[])[0];if(!a)continue;
-        ctx.textAlign='right';ctx.fillText(txt,W-10,yR+3);
-        ctx.beginPath();ctx.moveTo(W-10-ctx.measureText(txt).width-5,yR);ctx.lineTo(a[0]+6,a[1]);ctx.stroke();
-        ctx.beginPath();ctx.arc(a[0],a[1],1.6,0,7);ctx.fill();
-        yR+=26;}
-      ctx.textAlign='left';
-    }
-  }else{
-    const g=R.geom;
-    const a2=dy.a2[fi],a3=dy.a3[fi],a5=dy.a5[fi];
-    const reach=g.reach+(g.base_h||0);
-    const sc=Math.min(W,H)*0.62/reach, ox=W*0.40, oy=H*0.84;
-    const Pt=(x,y)=>[ox+x*sc,oy-y*sc];
-    props(oy,sc*1.2,ox);
-    const sh=[g.sh_off||0,g.base_h];
-    const el=[sh[0]+g.L2*Math.cos(a2), sh[1]+g.L2*Math.sin(a2)];
-    const wr=[el[0]+g.L3*Math.cos(a3), el[1]+g.L3*Math.sin(a3)];
-    const rl=[wr[0]+g.L5*Math.cos(a5), wr[1]+g.L5*Math.sin(a5)];
-    const tip=[rl[0]+g.Lg*Math.cos(a5), rl[1]+g.Lg*Math.sin(a5)];
-    ctx.strokeStyle='#2f3439';ctx.lineWidth=1;ctx.beginPath();
-    ctx.moveTo(...Pt(-reach*0.5,0));ctx.lineTo(...Pt(reach*0.85,0));ctx.stroke();
-    limb(Pt(-0.09,0),Pt(-0.09,g.base_h*0.9),12,10); // base pedestal shell (offset for silhouette depth)
-    limb(Pt(0,0),Pt(0,g.base_h),11,9);
-    limb(Pt(0,g.base_h),Pt(...sh),9,8);
-    limb(Pt(...sh),Pt(...el),8,6.5);
-    limb(Pt(...el),Pt(...wr),6,5);
-    limb(Pt(...wr),Pt(...rl),4.5,4);
-    limb(Pt(...rl),Pt(...tip),3.5,3);
-    // motor positions per the URDF joint frames: J4's motor sits at the
-    // FOREARM ROOT, 0.20 m past the elbow — not out at the wrist
-    const j4=segLerp(el,wr,0.24);
-    const pos=[[0,g.base_h],sh,el,j4,wr,tip], rad=[8.5,8,7,6.5,6,5.5];
-    R.joints.forEach((jn,ji)=>{const p=Pt(...pos[ji]);dotR(ji,p[0],p[1],rad[ji]);});
-    payloadBox(...Pt(tip[0],tip[1]-0.07),CACHE?CACHE.m:0,dy.loaded[fi]);
-    ctx.fillStyle='#8a929a';ctx.font='10px '+MONO;
-    R.joints.forEach((jn,ji)=>{const [x,y]=Pt(...pos[ji]);ctx.fillText(jn,x+rad[ji]+4,y+3);});
-  }
 }
 $('#scope').addEventListener('mousemove',e=>{
   const r=$('#scope').getBoundingClientRect();
@@ -527,7 +523,7 @@ $('#scope').addEventListener('mousemove',e=>{
   if(!hit||!CACHE){tt.style.display='none';return;}
   const j=CACHE.joints[hit.ji], mo=D.robots[S.robot].motors[j.jn];
   tt.style.display='block';tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY+10)+'px';
-  tt.innerHTML=`<b>${j.jn}</b><br><span style="color:#667080">${mo.loc}</span><br>winding ${hit.T.toFixed(1)} °C · τ rms ${j.rms.toFixed(1)} N·m<br>heat ${(j.Pw+j.Pc).toFixed(1)} W · median life ${fmtLife(j.wb.med)}`;
+  tt.innerHTML=`<b>${j.jn}</b><br><span style="color:#667080">${mo.type}</span><br><span style="color:#667080">${mo.loc}</span><br>winding ${hit.T.toFixed(1)} °C · τ rms ${j.rms.toFixed(1)} / ${D.robots[S.robot].act[j.jn].rated_torque.toFixed(1)} N·m<br>heat ${(j.Pw+j.Pc).toFixed(1)} W · median life ${fmtLife(j.wb.med)}`;
 });
 $('#scope').addEventListener('mouseleave',()=>{$('#tooltip').style.display='none';});
 
@@ -840,15 +836,14 @@ document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{
   S.t_min=+b.dataset.jump;$('#tSlider').value=S.t_min;
   $('#clock').textContent=fmtMin(S.t_min);renderTab();renderStatus();});
 $('#playBtn').onclick=()=>{S.playing=!S.playing;$('#playBtn').textContent=S.playing?'Pause':'Play';};
-$('#lblBtn').onclick=()=>{S.labels=!S.labels;$('#lblBtn').classList.toggle('on',S.labels);};
-document.addEventListener('DOMContentLoaded',()=>$('#lblBtn').classList.add('on'));
 
 let lastT=0;
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function loop(ts){
   if(D){
     const dy=D.robots[S.robot].duty[S.action], dt=(ts-lastT)/1000;
-    animFrame=REDUCED?0:Math.floor((ts/1000%dy.cycle_s)/dy.cycle_s*dy.t.length);
+    animPhase=REDUCED?0:(ts/1000%dy.cycle_s)/dy.cycle_s;
+    animFrame=Math.floor(animPhase*dy.t.length);
     if(S.playing){S.t_min=Math.min(60,S.t_min+dt*2);
       if(S.t_min>=60){S.playing=false;$('#playBtn').textContent='Play';}
       $('#tSlider').value=S.t_min;

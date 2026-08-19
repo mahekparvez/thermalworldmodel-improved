@@ -158,6 +158,11 @@ def main():
             "cal": worldmodel.get_hum_cal(rk) if robot.get("kind") == "humanoid" else 1.0,
             "act": {j: export_act(robot["act"][j]) for j in robot["joints"]},
             "duty": {ak: export_duty(robot, ak) for ak in action_meta},
+            # per-frame world positions of every joint + body markers,
+            # replayed from the SAME MuJoCo trajectory the torques came from
+            "skel": {ak: json.load(open(os.path.join(
+                PARAMS_DIR, "generated", "mj_skel", f"{rk}__{ak}.json")))
+                for ak in action_meta},
         }
         if robot.get("kind") != "humanoid":
             r["nominal_pose"] = robot["nominal_pose"]
