@@ -159,11 +159,13 @@ check("overhead calibration recorded and plausible",
 
 # Unitree G1 URDF anchors
 g1 = robots.build("unitree_g1")
-check("G1: 23 joints, every actuator covered", len(g1["joints"]) == 23)
-check("G1: URDF effort limits wired (knee 139, hip 88, arm 25)",
+check("G1: all 29 joints of the official model covered", len(g1["joints"]) == 29)
+check("G1: URDF effort limits wired (knee 139, hip 88, arm 25, wrist p/y 5)",
       g1["act"]["left_knee"]["peak_torque"] == 139.0
       and g1["act"]["left_hip_pitch"]["peak_torque"] == 88.0
-      and g1["act"]["left_elbow"]["peak_torque"] == 25.0)
+      and g1["act"]["left_elbow"]["peak_torque"] == 25.0
+      and g1["act"]["left_wrist_pitch"]["peak_torque"] == 5.0
+      and g1["act"]["waist_roll"]["peak_torque"] == 35.0)
 rg1 = worldmodel.evaluate("unitree_g1", "carton_pick_place", 10.0)
 check("G1 reference duty averages the battery anchor (~215 W)",
       abs(rg1["total_electrical_W"] - 215.0) < 10.0, f"{rg1['total_electrical_W']:.0f} W")

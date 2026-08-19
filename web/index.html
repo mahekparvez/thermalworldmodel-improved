@@ -313,6 +313,133 @@ function refreshControls(){
    R.skel[action].marks = body markers), replayed from the same prescribed
    trajectory the inverse-dynamics torques came from. ------------------- */
 let animFrame=0, animPhase=0, jointHits=[];
+
+/* ------------- live MuJoCo engine (official @mujoco/mujoco WASM) --------
+   The console runs the real engine in your browser: the same MJCF models
+   the torque pipeline simulated (G1: menagerie bodies/joints/inertials
+   verbatim, mesh-free; X2/FANUC: the authored MJCFs), driven through the
+   same choreography, with mj_forward computing the pose each frame.
+   If WASM cannot load, the console falls back to replaying the recorded
+   MuJoCo frames baked into data.json. */
+let MJWASM=null, MJSTATE='loading';   // 'loading' | 'live' | 'replay'
+const LIVE={};
+(async()=>{
+  try{
+    // an embedded build (artifact) provides window.__loadMujoco from a module
+    // script that runs after this one — wait for DOM-ready before deciding
+    await new Promise(r=>{
+      if(document.readyState!=='loading')setTimeout(r,60);
+      else document.addEventListener('DOMContentLoaded',()=>setTimeout(r,60));
+    });
+    const factory=window.__loadMujoco
+      ? window.__loadMujoco
+      : (await import('./vendor/mujoco.js')).default;
+    MJWASM=await factory(window.__mjWasmBinary?{wasmBinary:window.__mjWasmBinary}:undefined);
+    MJSTATE='live';
+  }catch(e){
+    MJSTATE='replay';
+    console.warn('MuJoCo WASM unavailable — replaying recorded MuJoCo frames.', e);
+  }
+})();
+
+function liveInit(rk){
+  const R=D.robots[rk], L=R.live;
+  const model=MJWASM.MjModel.from_xml_string(R.mjcf);
+  const data=new MJWASM.MjData(model);
+  const st={model,data,qadr:{},range:{},bid:{}};
+  for(const jn of R.joints){
+    const a=model.jnt(jn+L.jsuffix);
+    const qa=a.qposadr; st.qadr[jn]=(typeof qa==='number')?qa:qa[0];
+    if(a.limited[0]||a.limited===1){const r=a.range;st.range[jn]=[r[0]+0.02,r[1]-0.02];}
+    a.delete();
+  }
+  const bodyNames=[L.pelvis_body,L.torso_body,L.tool_body,...(L.hand_bodies||[]),...(L.foot_bodies||[])].filter(Boolean);
+  for(const bn of bodyNames){const b=model.body(bn);st.bid[bn]=b.id;b.delete();}
+  st.qpos=data.qpos; st.xanchor=data.xanchor; st.xpos=data.xpos; st.xmat=data.xmat;
+  st.jid={};
+  for(const jn of R.joints){const a=model.jnt(jn+L.jsuffix);st.jid[jn]=a.id;a.delete();}
+  // reference stand (keyframe if present) + reference foot height
+  if(model.nkey>0){const k=model.key_qpos;for(let i=0;i<model.nq;i++)st.qpos[i]=k[i];}
+  st.q_ref=Array.from(st.qpos);
+  MJWASM.mj_forward(model,data);
+  if(L.free&&L.foot_bodies){
+    st.foot_z_ref=L.foot_bodies.reduce((s,bn)=>s+st.xpos[3*st.bid[bn]+2],0)/L.foot_bodies.length;
+    st.z_ref=st.qpos[2];
+  }
+  return st;
+}
+
+function bodyVec(st,bn){const o=3*st.bid[bn];return [st.xpos[o],st.xpos[o+1],st.xpos[o+2]];}
+function bodyOff(st,bn,v){  // body-frame offset -> world point
+  const o=3*st.bid[bn], m=9*st.bid[bn], M9=st.xmat, p=st.xpos;
+  return [p[o]+M9[m]*v[0]+M9[m+1]*v[1]+M9[m+2]*v[2],
+          p[o+1]+M9[m+3]*v[0]+M9[m+4]*v[1]+M9[m+5]*v[2],
+          p[o+2]+M9[m+6]*v[0]+M9[m+7]*v[1]+M9[m+8]*v[2]];}
+
+// the SAME choreography mapping as src/mjsim.py g1_pose_targets
+function poseTargets(cr,lift,waist,sway){
+  const beta=0.12+1.05*cr, t={};
+  for(const [side,sgn] of [['left',1],['right',-1]]){
+    t[side+'_hip_pitch']=-beta;
+    t[side+'_hip_roll']=sgn*(0.02+0.05*sgn*sway*0.5);
+    t[side+'_hip_yaw']=0;
+    t[side+'_knee']=2.0*beta;
+    t[side+'_ankle_pitch']=-beta*0.98;
+    t[side+'_ankle_roll']=-sgn*0.02*sway;
+    t[side+'_shoulder_pitch']=-0.15-0.75*lift;
+    t[side+'_shoulder_roll']=sgn*0.18;
+    t[side+'_shoulder_yaw']=0;
+    t[side+'_elbow']=0.35+0.55*lift;
+    t[side+'_wrist_roll']=0;
+  }
+  t.waist_yaw=waist;
+  return t;
+}
+const lerpArr=(arr,fF)=>{const n=arr.length,f0=Math.floor(fF)%n,f1=(f0+1)%n,t=fF-f0;
+  return arr[f0]+(arr[f1]-arr[f0])*t;};
+
+function liveFrame(R,dy){
+  const rk=S.robot;
+  if(!(rk in LIVE)){try{LIVE[rk]=liveInit(rk);}catch(e){LIVE[rk]=null;console.warn('live init failed',e);}}
+  const st=LIVE[rk]; if(!st)return null;
+  const L=R.live, n=dy.t.length, fF=animPhase*n;
+  if(L.free){
+    const P=dy.pose;
+    const tg=poseTargets(lerpArr(P.crouch,fF),lerpArr(P.lift,fF),lerpArr(P.waist,fF),lerpArr(P.sway,fF));
+    for(let i=0;i<st.q_ref.length;i++)st.qpos[i]=st.q_ref[i];
+    for(const jn of R.joints){
+      let v=(jn in tg)?tg[jn]:0;
+      const rg=st.range[jn]; if(rg)v=Math.min(Math.max(v,rg[0]),rg[1]);
+      st.qpos[st.qadr[jn]]=v;
+    }
+    // base height follows the measured leg shortening (two-pass, as in mjsim)
+    st.qpos[2]=st.z_ref;
+    MJWASM.mj_forward(st.model,st.data);
+    const fz=L.foot_bodies.reduce((s,bn)=>s+st.xpos[3*st.bid[bn]+2],0)/L.foot_bodies.length;
+    st.qpos[2]=st.z_ref-(fz-st.foot_z_ref);
+    MJWASM.mj_forward(st.model,st.data);
+    const J=nm=>{const o=3*st.jid[nm];return [st.xanchor[o],st.xanchor[o+1],st.xanchor[o+2]];};
+    const hb=L.hand_bodies, fb=L.foot_bodies;
+    const M={pelvis:bodyVec(st,L.pelvis_body),
+      head:bodyOff(st,L.torso_body,[0,0,L.head_h]),
+      chest:bodyOff(st,L.torso_body,[0,0,L.head_h*0.55]),
+      l_hand:bodyVec(st,hb[0]), r_hand:bodyVec(st,hb[1]),
+      l_heel:bodyOff(st,fb[0],[-0.05,0,-0.03]), r_heel:bodyOff(st,fb[1],[-0.05,0,-0.03]),
+      l_toe:bodyOff(st,fb[0],[0.14,0,-0.03]),  r_toe:bodyOff(st,fb[1],[0.14,0,-0.03])};
+    return {J,M:k=>M[k]};
+  }
+  // FANUC: q from theta traces in the authored MJCF's conventions
+  const nom=R.nominal_pose, sg=L.q_sign;
+  const qn=[0,-nom.a2,-nom.rel3,0,-nom.rel5,0];
+  R.joints.forEach((jn,ji)=>{
+    const th=lerpArr(dy.theta.map(r=>r[ji]),fF);
+    st.qpos[st.qadr[jn]]=qn[ji]+sg[ji]*th;
+  });
+  MJWASM.mj_forward(st.model,st.data);
+  const J=nm=>{const o=3*st.jid[nm];return [st.xanchor[o],st.xanchor[o+1],st.xanchor[o+2]];};
+  const M={tool:bodyVec(st,L.tool_body), base_top:[0,0,L.base_h]};
+  return {J,M:k=>M[k]};
+}
 const CAM=(()=>{const th=0.62, el=0.30;
   const ct=Math.cos(th),st=Math.sin(th),ce=Math.cos(el),se=Math.sin(el);
   return {r:[-st,ct,0], u:[-se*ct,-se*st,ce], d:[ce*ct,ce*st,se]};})();
@@ -333,10 +460,17 @@ function drawScope(){
   const col=BODYCOL[S.robot];
   jointHits=[];
 
-  // --- interpolated skeleton frame from the MuJoCo export ---
-  const NF=sk.n, fF=animPhase*NF, f0=Math.floor(fF)%NF, f1=(f0+1)%NF, ft=fF-f0;
-  const J=nm=>lerp3(sk.joints[nm][f0],sk.joints[nm][f1],ft);
-  const M=nm=>lerp3(sk.marks[nm][f0],sk.marks[nm][f1],ft);
+  // --- skeleton frame: live MuJoCo (WASM) or replay of the exported frames ---
+  let J,M,liveOK=false;
+  if(MJSTATE==='live'){
+    const fsrc=liveFrame(R,dy);
+    if(fsrc){J=fsrc.J;M=fsrc.M;liveOK=true;}
+  }
+  if(!liveOK){
+    const NF=sk.n, fF=animPhase*NF, f0=Math.floor(fF)%NF, f1=(f0+1)%NF, ft=fF-f0;
+    J=nm=>lerp3(sk.joints[nm][f0],sk.joints[nm][f1],ft);
+    M=nm=>lerp3(sk.marks[nm][f0],sk.marks[nm][f1],ft);
+  }
 
   // --- camera (fixed 3/4 view, mild perspective) ---
   const hum=R.kind==='humanoid';
@@ -365,12 +499,13 @@ function drawScope(){
     ctx.fill();
   }
 
-  // --- primitive list, painter's algorithm ---
-  const prims=[];
+  // --- primitive list, painter's algorithm; dots/rods on a top overlay so
+  //     EVERY motor is always visible and hoverable, never occluded ---
+  const prims=[], overlay=[];
   const cap=(p1,p2,r,c,extra)=>prims.push(Object.assign({t:'cap',p1,p2,r,c},extra));
   const sph=(p,r,c,extra)=>prims.push(Object.assign({t:'sph',p,r,c},extra));
   const box=(c3,h,c)=>prims.push({t:'box',p:c3,h,c});
-  const dot=(p,ji,rr)=>prims.push({t:'dot',p,ji,rr});
+  const dot=(p,ji,rr)=>overlay.push({t:'dot',p,ji,rr});
   const shadow=(p,r)=>{const q=P3([p[0],p[1],0]);
     ctx.beginPath();ctx.ellipse(q[0],q[1],r*s*q[3],r*s*q[3]*0.32,0,0,7);
     ctx.fillStyle='rgba(40,55,70,.13)';ctx.fill();};
@@ -439,7 +574,7 @@ function drawScope(){
       const sp=seg3[sd?sd+'_'+l.seg:l.seg]; if(!sp)return;
       let p=lerp3(sp[0],sp[1],Math.min(l.frac,1));
       if(l.off)p=[p[0],p[1]+(sd==='left'?l.off:-l.off),p[2]];
-      if(l.rod)prims.push({t:'rod',p1:p,p2:sp[1]});
+      if(l.rod)overlay.push({t:'rod',p1:p,p2:sp[1]});
       dot(p,ji,(l.frac===0||l.frac>=1)?6:4.8);
     });
   }else{
@@ -452,6 +587,8 @@ function drawScope(){
       ? (P3(pr.p1)[2]+P3(pr.p2)[2])/2
       : P3(pr.p)[2]+(pr.t==='dot'?0.04:0);
   prims.sort((a,b)=>depth(a)-depth(b));
+  overlay.sort((a,b)=>depth(a)-depth(b));
+  prims.push(...overlay);   // overlay drawn last: every motor stays visible + hoverable
   const shade=(hex,f)=>{const v=parseInt(hex.slice(1),16);
     const r=Math.min(255,((v>>16)&255)*f),g=Math.min(255,((v>>8)&255)*f),b=Math.min(255,(v&255)*f);
     return `rgb(${r|0},${g|0},${b|0})`;};
@@ -512,7 +649,8 @@ function drawScope(){
   }
   ctx.fillStyle='#5d6a76';ctx.font='11px '+MONO;ctx.textAlign='right';
   ctx.fillText(R.name+' · '+D.actions[S.action].label.split(' (')[0].toLowerCase()+' · cycle '+dy.cycle_s.toFixed(1)+' s',W-12,H-26);
-  if(dy.engine)ctx.fillText(dy.engine.split(',')[0]+' · '+(dy.engine_source||'').split(' (')[0],W-12,H-12);
+  const engTag=liveOK?'LIVE in your browser (WASM)':(MJSTATE==='loading'?'engine loading…':'replay of recorded frames');
+  if(dy.engine)ctx.fillText(dy.engine.split(',')[0]+' — '+engTag+' · '+(dy.engine_source||'').split(' (')[0],W-12,H-12);
   ctx.textAlign='left';
 }
 $('#scope').addEventListener('mousemove',e=>{
@@ -764,10 +902,10 @@ function renderTab(){
       ['Battery','500 Wh swappable, ~2 h runtime → ~250 W average (model anchor)'],
       ['Payload mapping','factory kg ÷ 12 × 2'],
     ]:S.robot==='unitree_g1'?[
-      ['Class','humanoid, 23 DOF, quasi-direct-drive planetary joints'],
+      ['Class','humanoid, 29 DOF (all modeled), quasi-direct-drive planetary joints'],
       ['Height / mass','1.32 m / ~35 kg (URDF links sum 34.1 kg)'],
-      ['Joint torque limits','knee 139 · hip & waist 88 · ankle 35 · arm 25 N·m (official URDF)'],
-      ['Motor layout','hip yaw 46% down the thigh · shoulder yaw 59% down the upper arm · ankle pitch/roll co-axial (URDF FK)'],
+      ['Joint torque limits','knee 139 · hip & waist yaw 88 · waist roll/pitch & ankle 35 · arm 25 · wrist pitch/yaw 5 N·m (official URDF)'],
+      ['Motor layout','hip yaw 46% down the thigh · shoulder yaw 59% down the upper arm · ankle motors calf-mounted, rod drive (URDF FK)'],
       ['Arm payload','3 kg max (datasheet)'],
       ['Battery','9000 mAh ≈ 430 Wh, ~2 h runtime → ~215 W average (model anchor)'],
       ['Payload mapping','factory kg ÷ 12 × 3'],

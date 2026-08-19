@@ -1,0 +1,74 @@
+
+<mujoco model="agibot_x2_authored">
+  <compiler angle="radian"/>
+  <option timestep="0.002"/>
+  <default>
+    <geom contype="0" conaffinity="0"/>
+    <joint damping="2.0" armature="0.05"/>
+  </default>
+  <worldbody>
+    <geom name="floor" type="plane" size="3 3 0.1" contype="1" conaffinity="1"/>
+    <body name="pelvis" pos="0 0 0.605">
+      <freejoint name="floating_base_joint"/>
+      <geom type="box" size="0.10 0.14200000000000002 0.05" mass="4.050"/>
+      <body name="torso" pos="0 0 0.05">
+        <joint name="waist_yaw" axis="0 0 1" range="-2.6 2.6"/>
+        <geom type="box" pos="0 0 0.1425" size="0.11 0.13 0.1425" mass="9.450"/>
+        
+        <body name="left_upperarm" pos="0 0.16 0.26499999999999996">
+          <joint name="left_shoulder_pitch" axis="0 1 0" range="-3 2.6"/>
+          <joint name="left_shoulder_roll" axis="1 0 0" range="-1.6 2.2"/>
+          <joint name="left_shoulder_yaw" axis="0 0 1" range="-2.6 2.6"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.2" size="0.035" mass="1.650"/>
+          <body name="left_forearm_hand" pos="0 0 -0.2">
+            <joint name="left_elbow" axis="0 1 0" range="-1.1 2.1"/>
+            <joint name="left_wrist_roll" axis="0 0 1" range="-2 2"/>
+            <geom type="capsule" fromto="0 0 0 0 0 -0.215" size="0.03" mass="1.350"/>
+          </body>
+        </body>
+        <body name="right_upperarm" pos="0 -0.16 0.26499999999999996">
+          <joint name="right_shoulder_pitch" axis="0 1 0" range="-3 2.6"/>
+          <joint name="right_shoulder_roll" axis="1 0 0" range="-1.6 2.2"/>
+          <joint name="right_shoulder_yaw" axis="0 0 1" range="-2.6 2.6"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.2" size="0.035" mass="1.650"/>
+          <body name="right_forearm_hand" pos="0 0 -0.2">
+            <joint name="right_elbow" axis="0 1 0" range="-1.1 2.1"/>
+            <joint name="right_wrist_roll" axis="0 0 1" range="-2 2"/>
+            <geom type="capsule" fromto="0 0 0 0 0 -0.215" size="0.03" mass="1.350"/>
+          </body>
+        </body>
+      </body>
+      
+      <body name="left_thigh" pos="0 0.092 0">
+        <joint name="left_hip_pitch" axis="0 1 0" range="-2.5 2.5"/>
+        <joint name="left_hip_roll" axis="1 0 0" range="-0.6 0.6"/>
+        <joint name="left_hip_yaw" axis="0 0 1" range="-1.5 1.5"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.268" size="0.055" mass="3.922"/>
+        <body name="left_shin" pos="0 0 -0.268">
+          <joint name="left_knee" axis="0 1 0" range="-0.1 2.6"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.305" size="0.045" mass="2.353"/>
+          <body name="left_foot" pos="0 0 -0.305">
+            <joint name="left_ankle_pitch" axis="0 1 0" range="-1 0.6"/>
+            <joint name="left_ankle_roll" axis="1 0 0" range="-0.3 0.3"/>
+            <geom type="box" pos="0.03 0 -0.03" size="0.10 0.045 0.02" mass="0.856" contype="1" conaffinity="1"/>
+          </body>
+        </body>
+      </body>
+      <body name="right_thigh" pos="0 -0.092 0">
+        <joint name="right_hip_pitch" axis="0 1 0" range="-2.5 2.5"/>
+        <joint name="right_hip_roll" axis="1 0 0" range="-0.6 0.6"/>
+        <joint name="right_hip_yaw" axis="0 0 1" range="-1.5 1.5"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.268" size="0.055" mass="3.922"/>
+        <body name="right_shin" pos="0 0 -0.268">
+          <joint name="right_knee" axis="0 1 0" range="-0.1 2.6"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.305" size="0.045" mass="2.353"/>
+          <body name="right_foot" pos="0 0 -0.305">
+            <joint name="right_ankle_pitch" axis="0 1 0" range="-1 0.6"/>
+            <joint name="right_ankle_roll" axis="1 0 0" range="-0.3 0.3"/>
+            <geom type="box" pos="0.03 0 -0.03" size="0.10 0.045 0.02" mass="0.856" contype="1" conaffinity="1"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

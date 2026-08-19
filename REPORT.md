@@ -5,14 +5,15 @@ importantly — what these predictions can and cannot claim.
 
 ## 1. What the model is
 
-A per-joint state-space model for the Unitree G1 (23-DOF humanoid), the
+A per-joint state-space model for the Unitree G1 (29-DOF humanoid), the
 AgiBot X2 (Lingxi X2, compact humanoid), and the FANUC M-10iD/12 (6-axis
 industrial arm):
 
 - **State per joint**: `[T_winding, T_case, D_gearbox, D_bearing, D_winding,
-  D_encoder]` — 23 joints on each humanoid (the X2's head/neck DOF carry no
-  structural load and are omitted, stated), 6 on the FANUC; every
-  load-bearing actuator covered.
+  D_encoder]` — ALL 29 joints of the G1's official model (incl. 3-DOF waist
+  and 3-DOF wrists), 23 on the X2 (its head/neck DOF carry no structural
+  load and are omitted, stated), 6 on the FANUC; every load-bearing
+  actuator covered.
 - **Inputs**: robot, action (3 factory duties), payload (continuous slider,
   0–48 kg factory framing), ambient, **drive-current scale** (multiplies
   every joint's commanded current/torque at identical motion; copper heat
@@ -60,11 +61,11 @@ Four layers, each on the strongest free data that exists for it:
    on measured data**: Weibull β = 1.73, MLE over 17 FEMTO-ST PRONOSTIA
    bearings physically run to failure.
 3. **Neural surrogates: distilled from the physics, free and local.** One
-   MLP per robot (6→64→64→3J, numpy, CPU; the G1 net has 69 outputs for its
-   23 joints) trained on domain-randomized physics rollouts. **Held-out** —
+   MLP per robot (6→64→64→3J, numpy, CPU; the G1 net has 87 outputs for its
+   29 joints) trained on domain-randomized physics rollouts. **Held-out** —
    payload 18–30 kg and ambient >38 °C never seen in training: winding MAE
-   G1 **0.48 K** / life error ~5%; X2 **0.24 K** / ~2%; FANUC **0.62 K** /
-   ~7%.
+   G1 **0.45 K** / life error ~5%; X2 **0.24 K** / ~2%; FANUC **0.71 K** /
+   ~15%.
 4. **The G1's structural data is measured**: joint effort/velocity limits,
    ranges, link masses and segment lengths come from Unitree's official
    URDF/MJCF (via `mujoco_menagerie`); the electrical total is pinned to
@@ -102,9 +103,9 @@ analysis and scaling laws, and the band membership emerged.
 | M-10iD/12 | cartons 10 kg | J3 85 °C | J3 gearbox | 107,581 h (12.3 y) | 36,209 h |
 | M-10iD/12 | belt 25 kg (2.1× rated) | J3 178 °C → **trips** | J3 gearbox | 1,973 h | 664 h |
 | M-10iD/12 | palletize 40 kg (3.3× rated) | J3 206 °C → **trips** | J3 gearbox | 971 h | 327 h |
-| Unitree G1 | cartons → 2.5 kg | ankle 43 °C | ankle gearbox | 16,423 h (1.9 y) | 5,528 h |
-| Unitree G1 | belt → 6.25 kg (2.1× arm rating) | shoulder 63 °C | shoulder gearbox | 3,505 h | 1,180 h |
-| Unitree G1 | palletize → 10 kg (3.3×) | shoulder 110 °C → **trips** | shoulder gearbox | 269 h | 90 h |
+| Unitree G1 | cartons → 2.5 kg | waist pitch 64 °C | waist-pitch gearbox | 4,326 h (5.9 mo) | 1,456 h |
+| Unitree G1 | belt → 6.25 kg (2.1× arm rating) | waist pitch 125 °C → **trips** | waist-pitch gearbox | 273 h | 92 h |
+| Unitree G1 | palletize → 10 kg (3.3×) | waist pitch 241 °C → **trips** | waist-pitch gearbox | 69 h | 23 h |
 | AgiBot X2 | cartons → 1.67 kg | shoulder 29 °C | shoulder gearbox | 98,452 h (11.2 y) | 33,137 h |
 | AgiBot X2 | belt → 4.17 kg | shoulder 31 °C | shoulder gearbox | 59,326 h (6.8 y) | 19,968 h |
 | AgiBot X2 | palletize → 6.67 kg | shoulder 41 °C | shoulder gearbox | 11,556 h (1.3 y) | 3,889 h |
@@ -122,12 +123,15 @@ Reading these correctly:
 - **"Trips" means thermally infeasible as a continuous duty**: a real
   controller cuts torque at the protection limit. The model reports
   time-to-trip and accumulates damage at the capped temperature.
-- **Humanoid legs run cool but their gearboxes still age**: the
-  contact-consistent inverse dynamics puts ~10 N·m of standing ankle torque
-  through the G1's ankles all duty long (CoP ahead of the ankle axis —
-  same as a standing human). Thermally trivial, but the planetary gear
-  law integrates it: the ankle gearbox is the G1's first predicted failure
-  at the carton duty.
+- **Completing the joint set changed the G1's failure story — honestly.**
+  With all 29 official joints modeled, the waist-pitch actuator emerges as
+  the G1's weakest link: a 35 N·m-class joint that carries the entire
+  upper body's gravity moment plus the payload's forward lever arm — the
+  MuJoCo inverse dynamics puts ~14 N·m RMS through it at the carton duty
+  (114% of its continuous class), against ~10 N·m standing torque in each
+  ankle (CoP ahead of the ankle axis, same as a standing human). Lumbar
+  actuators being the first casualty of repetitive box-lifting is exactly
+  what the ergonomics of the task suggests.
 - **The X2's signature is its arms**: with ~20 N·m arm joints (ESTIMATED —
   unpublished) against 120 N·m legs, the shoulder gear train is first to
   die at every duty. Its legs, geared lower and slower than the G1's

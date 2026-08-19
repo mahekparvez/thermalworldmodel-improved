@@ -1,11 +1,16 @@
 # =============================================================================
-# Unitree G1 (23-DOF) — sourced parameters
+# Unitree G1 (29-DOF) — sourced parameters
 # =============================================================================
 # Provenance tags (enforced by src/provenance.py):
 #   MEASURED_URDF   read from Unitree's official URDF
 #                   (unitreerobotics/unitree_ros, robots/g1_description/
-#                   g1_23dof.urdf, cloned 2026-08-14): joint effort/velocity
+#                   g1_29dof.urdf, fetched 2026-08-19): joint effort/velocity
 #                   limits, joint ranges, link masses, segment lengths.
+#                   Dynamics/kinematics are simulated on DeepMind's
+#                   mujoco_menagerie unitree_g1 conversion of the same model;
+#                   where the menagerie actuator forcerange is padded above
+#                   the URDF effort limit (hip_roll 139 vs 88, ankle 50 vs
+#                   35), the URDF value is used as the rating authority.
 #   DATASHEET       Unitree-published G1 figure (unitree.com/g1 and dealer
 #                   spec sheets): 35 kg, 1.32 m, 9000 mAh battery, ~2 h
 #                   runtime, 3 kg max arm payload.
@@ -22,10 +27,10 @@
 # =============================================================================
 
 meta:
-  robot: "Unitree G1 (23-DOF)"
+  robot: "Unitree G1 (29-DOF)"
   class: "humanoid, quasi-direct-drive planetary joints"
-  source_repo: "https://github.com/unitreerobotics/unitree_ros (g1_description)"
-  n_joints: 23
+  source_repo: "https://github.com/unitreerobotics/unitree_ros (g1_description) + google-deepmind/mujoco_menagerie (unitree_g1)"
+  n_joints: 29
   mass_kg: {value: 34.1, source: MEASURED_URDF,
     note: "sum of g1_23dof.urdf link masses; datasheet says 'about 35 kg' incl. battery"}
   height_m: {value: 1.32, source: DATASHEET}
@@ -50,11 +55,15 @@ joint_groups:
   ankle_pitch: {joints: [left_ankle_pitch, right_ankle_pitch], effort_Nm: 35.0, vel_rad_s: 30.0, source: MEASURED_URDF}
   ankle_roll: {joints: [left_ankle_roll, right_ankle_roll], effort_Nm: 35.0,  vel_rad_s: 30.0, source: MEASURED_URDF}
   waist_yaw:  {joints: [waist_yaw],                         effort_Nm: 88.0,  vel_rad_s: 32.0, source: MEASURED_URDF}
+  waist_roll: {joints: [waist_roll],                        effort_Nm: 35.0,  vel_rad_s: 30.0, source: MEASURED_URDF}
+  waist_pitch: {joints: [waist_pitch],                      effort_Nm: 35.0,  vel_rad_s: 30.0, source: MEASURED_URDF}
   shoulder_pitch: {joints: [left_shoulder_pitch, right_shoulder_pitch], effort_Nm: 25.0, vel_rad_s: 37.0, source: MEASURED_URDF}
   shoulder_roll:  {joints: [left_shoulder_roll, right_shoulder_roll],   effort_Nm: 25.0, vel_rad_s: 37.0, source: MEASURED_URDF}
   shoulder_yaw:   {joints: [left_shoulder_yaw, right_shoulder_yaw],     effort_Nm: 25.0, vel_rad_s: 37.0, source: MEASURED_URDF}
   elbow:      {joints: [left_elbow, right_elbow],           effort_Nm: 25.0,  vel_rad_s: 37.0, source: MEASURED_URDF}
   wrist_roll: {joints: [left_wrist_roll, right_wrist_roll], effort_Nm: 25.0,  vel_rad_s: 37.0, source: MEASURED_URDF}
+  wrist_pitch: {joints: [left_wrist_pitch, right_wrist_pitch], effort_Nm: 5.0, vel_rad_s: 22.0, source: MEASURED_URDF}
+  wrist_yaw:  {joints: [left_wrist_yaw, right_wrist_yaw],   effort_Nm: 5.0,   vel_rad_s: 22.0, source: MEASURED_URDF}
 
 kinematics:
   source: MEASURED_URDF

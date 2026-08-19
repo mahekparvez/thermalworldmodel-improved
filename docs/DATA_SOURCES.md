@@ -42,9 +42,13 @@ unexplained value. This file is the audit trail.
 ## 2. Official CAD / URDF (measured geometry & mass)
 
 ### Unitree G1 — unitreerobotics/unitree_ros (official URDF)
-- `robots/g1_description/g1_23dof.urdf`, cloned 2026-08-14.
-- 23 revolute joints with Unitree's own limits: knee 139 N·m / 20 rad/s,
-  hip & waist 88 / 32, ankle 35 / 30, shoulder-elbow-wrist 25 / 37.
+- `robots/g1_description/g1_29dof.urdf` (fetched 2026-08-19; masses/lengths
+  cross-checked against the earlier g1_23dof clone).
+- ALL 29 revolute joints with Unitree's own limits: knee 139 N·m / 20 rad/s,
+  hip & waist-yaw 88 / 32, waist-roll/pitch & ankle 35 / 30,
+  shoulder-elbow-wrist-roll 25 / 37, wrist-pitch/yaw 5 / 22.
+  (DeepMind's menagerie MJCF pads some actuator forceranges above these —
+  hip_roll 139, ankle 50; the URDF values are the rating authority here.)
 - Link masses sum to 34.1 kg (datasheet: "about 35 kg" incl. battery);
   per-group: leg 7.19 kg each, torso+head+pelvis 13.6 kg, arm 3.05 kg each.
 - Segment lengths by chain walk: thigh 0.30, shin 0.30 (exact), torso 0.29,
@@ -98,11 +102,18 @@ Torque/speed duties are computed by MuJoCo 3.11 inverse dynamics, cached in
   (~1e-13 N) and payload-affinity residual (exactly 0 — rigid-body
   dynamics is affine in an attached point mass, and the pipeline exploits
   it: τ(t) = τ_base + m·τ_perkg).
-- **Rendered skeletons**: the web console's robot figures are replayed from
-  per-frame world poses (`params/generated/mj_skel/`) exported from these
-  same MuJoCo models on the same trajectories — the on-screen skeleton is
-  the simulated one, not an illustration. Motor markers are placed by the
-  URDF joint-frame positions and expose their provenance on hover.
+- **Live in-browser engine**: the web console runs MuJoCo itself —
+  DeepMind's official [`@mujoco/mujoco`](https://www.npmjs.com/package/@mujoco/mujoco)
+  3.11.0 WebAssembly bindings (vendored in `web/vendor/`) — loading a
+  mesh-free re-emission of the menagerie G1 (`params/generated/
+  g1_primitive.xml`, bodies/joints/inertials verbatim; FK asserted
+  identical to <1e-9 m by `src/gen_g1_primitive.py`) plus the authored
+  X2/FANUC MJCFs, and driving them through the same choreography with
+  `mj_forward` each frame. Where WASM cannot load, the console replays
+  per-frame world poses exported from the same models
+  (`params/generated/mj_skel/`). Either way the on-screen skeleton is the
+  simulated one, not an illustration. Motor markers are placed by the URDF
+  joint-frame positions and expose their provenance on hover.
 - **Battery-anchor reconciliation**: the humanoid duties are stationary
   manipulation; the published ~2 h runtimes also cover walking, balance
   stabilization and compute. Joint copper losses therefore stay at their

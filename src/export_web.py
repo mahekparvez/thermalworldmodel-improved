@@ -67,8 +67,20 @@ def humanoid_motor_layout(rk: str):
         lay[f"{side}_shoulder_roll"] = dict(seg="upperarm", frac=round((z_sp - z_sr) / ua, 3))
         lay[f"{side}_shoulder_yaw"] = dict(seg="upperarm", frac=round((z_sp - z_sy) / ua, 3))
         lay[f"{side}_elbow"] = dict(seg="upperarm", frac=1.0)
-        lay[f"{side}_wrist_roll"] = dict(seg="forearm", frac=0.45)
-    lay["waist_yaw"] = dict(seg="torso", frac=0.18)
+        if rk == "unitree_g1":
+            # fracs measured from the menagerie 29-DOF model's joint anchors
+            # (xanchor at the stand keyframe) along elbow -> wrist_yaw
+            lay[f"{side}_wrist_roll"] = dict(seg="forearm", frac=0.545)
+            lay[f"{side}_wrist_pitch"] = dict(seg="forearm", frac=0.751)
+            lay[f"{side}_wrist_yaw"] = dict(seg="forearm", frac=1.0)
+        else:
+            lay[f"{side}_wrist_roll"] = dict(seg="forearm", frac=0.45)
+    lay["waist_yaw"] = dict(seg="torso", frac=0.0)
+    if rk == "unitree_g1":
+        # waist roll/pitch actuators sit 4.4 cm above the yaw stage
+        # (menagerie xanchor: 18.6% up the pelvis->chest segment)
+        lay["waist_roll"] = dict(seg="torso", frac=0.186)
+        lay["waist_pitch"] = dict(seg="torso", frac=0.186, off=0.03)
     return lay
 
 
@@ -163,6 +175,30 @@ def main():
             "skel": {ak: json.load(open(os.path.join(
                 PARAMS_DIR, "generated", "mj_skel", f"{rk}__{ak}.json")))
                 for ak in action_meta},
+            # the MJCF itself + live-mode metadata: the console runs MuJoCo
+            # (official @mujoco/mujoco WASM, same 3.11 engine) in the browser
+            # and drives this model through the same choreography
+            "mjcf": open(os.path.join(PARAMS_DIR, "generated", {
+                "unitree_g1": "g1_primitive.xml",
+                "agibot_x2": "x2_authored.xml",
+                "fanuc_m10id12": "fanuc_authored.xml"}[rk])).read(),
+            "live": ({
+                "jsuffix": "_joint" if rk == "unitree_g1" else "",
+                "free": True,
+                "hand_bodies": (["left_wrist_yaw_link", "right_wrist_yaw_link"]
+                                if rk == "unitree_g1"
+                                else ["left_forearm_hand", "right_forearm_hand"]),
+                "foot_bodies": (["left_ankle_roll_link", "right_ankle_roll_link"]
+                                if rk == "unitree_g1"
+                                else ["left_foot", "right_foot"]),
+                "pelvis_body": "pelvis",
+                "torso_body": "torso_link" if rk == "unitree_g1" else "torso",
+                "head_h": 0.35 if rk == "unitree_g1" else 0.32,
+            } if robot.get("kind") == "humanoid" else {
+                "jsuffix": "", "free": False, "tool_body": "tool",
+                "base_h": robot["geom"]["base_h"],
+                "q_sign": [1, -1, -1, 1, -1, 1],
+            }),
         }
         if robot.get("kind") != "humanoid":
             r["nominal_pose"] = robot["nominal_pose"]

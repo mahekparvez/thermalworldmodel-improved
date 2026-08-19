@@ -494,6 +494,9 @@ def export_skeleton(rk: str, ak: str, cyc) -> dict:
 
 def export_all_skeletons():
     os.makedirs(SKEL_DIR, exist_ok=True)
+    gen = os.path.join(PARAMS_DIR, "generated")
+    open(os.path.join(gen, "x2_authored.xml"), "w").write(build_x2_xml())
+    open(os.path.join(gen, "fanuc_authored.xml"), "w").write(build_fanuc_xml())
     actions = load("actions.yaml")
     for rk in ("unitree_g1", "agibot_x2", "fanuc_m10id12"):
         robot = robots_mod.build(rk)
