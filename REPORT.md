@@ -30,8 +30,21 @@ slew, two-handed carry (locomotion is out of scope, stated).
 
 ## 2. Training story (the direct answer to "how is this trained")
 
-Three layers, each on the strongest free data that exists for it:
+Four layers, each on the strongest free data that exists for it:
 
+0. **Motion → torque: MuJoCo physics simulation.** Per-joint torque/speed
+   duties come from MuJoCo (3.11) inverse dynamics, not hand-derived lever
+   arms. The G1 runs on DeepMind's official `mujoco_menagerie`
+   `unitree_g1` model (Unitree's own masses/inertias/limits); the X2 on an
+   authored MJCF built from AgiBot's open-source X1-URDF leg chain; the
+   FANUC on an authored MJCF from datasheet geometry. The humanoids are
+   solved as contact-consistent inverse dynamics: the choreography is
+   prescribed in joint space (clamped to each model's own joint limits),
+   `mj_inverse` gives the generalized forces, and the floating-base wrench
+   is distributed onto four sole contact points per foot by a minimum-norm
+   least-squares solve — base residual ~1e-13 N, payload affinity exactly
+   0. Torque caches carry the source string and both residuals
+   (`params/generated/mj_duty/`).
 1. **Electricity → heat: trained on measured data.** The thermal core is the
    LPTN identified on 185 h of Paderborn PMSM test-bench measurements in this
    repo's previous stage — held-out validation 3.19 K MAE free-running over
@@ -48,16 +61,19 @@ Three layers, each on the strongest free data that exists for it:
    bearings physically run to failure.
 3. **Neural surrogates: distilled from the physics, free and local.** One
    MLP per robot (6→64→64→3J, numpy, CPU; the G1 net has 69 outputs for its
-   23 joints) trained on domain-randomized physics rollouts (150 configs ×
-   16 log-spaced horizons each, 36 s–20,000 h). **Held-out** — payload
-   18–30 kg and ambient >38 °C never seen in training: G1 winding MAE
-   **0.87 K** / life error ~10%; FANUC **1.01 K** / ~14%.
+   23 joints) trained on domain-randomized physics rollouts. **Held-out** —
+   payload 18–30 kg and ambient >38 °C never seen in training: winding MAE
+   G1 **0.48 K** / life error ~5%; X2 **0.24 K** / ~2%; FANUC **0.62 K** /
+   ~7%.
 4. **The G1's structural data is measured**: joint effort/velocity limits,
    ranges, link masses and segment lengths come from Unitree's official
-   URDF (g1_23dof); the electrical total is pinned to the battery/runtime
-   anchor (~430 Wh / ~2 h ⇒ ~215 W), with the single ESTIMATED QDD copper
-   coefficient scaled once to meet it — recorded in
-   params/generated/calibration.json.
+   URDF/MJCF (via `mujoco_menagerie`); the electrical total is pinned to
+   the battery/runtime anchor (~430 Wh / ~2 h ⇒ ~215 W). Joint copper
+   losses stay at their motor-physics seed — the anchor gap (what the real
+   robot spends on walking and continuous balance stabilization, which the
+   smooth manipulation choreography does not) is booked as a recorded
+   balance/locomotion overhead (G1 130 W, X2 168 W), **not** as joint
+   heat. Recorded in params/generated/calibration.json.
 
 Stated plainly: the surrogate's held-out score measures distillation
 quality, not truth. Truth-tracking lives in the anchors (measured Paderborn
@@ -67,13 +83,13 @@ available substitute for the run-to-failure robot dataset that does not
 publicly exist — it is an engineering-grade predictor, not a validated
 measurement of these two robots dying.
 
-## 3. Gates — 45/45 pass (`tests/test_gates.py`)
+## 3. Gates — 48/48 pass (`tests/test_gates.py`)
 
 | Gate | Checks | Result |
 |---|---|---|
 | Analytical thermal | closed form vs brute-force integration (<1e-3 K), settles to algebraic steady state, energy balance to 1e-9 W, second law | PASS |
 | Physics consistency | payload-linearity exact, temperature/life monotone in payload, cycle ≪ thermal time constants, Miner damage D(L)=1 | PASS |
-| Anchors (falsifiable) | RV law = 6000 h at rated point; 2× torque = 2^(10/3) life cost; HD law = 7000 h; IEC halving; power-mean vs hand calc; FEMTO β = 1.73 from 17 bearings; FANUC reference duty = 1 kW ±1.5%; G1 reference duty = battery anchor ±5%; G1 joint limits = official URDF (knee 139 / hip 88 / arm 25 N·m); G1 left/right duty symmetric; X2 battery anchor (~250 W) ±5%, actuator classes = X1-URDF proxy values, 33.8 kg datasheet mass, left/right symmetric; Paderborn anchor wired in; J2 winding in the 60–110 °C class-F band at rated duty; **gearbox-first failure inside the 30k–80k h field band at rated duty** | PASS |
+| Anchors (falsifiable) | RV law = 6000 h at rated point; 2× torque = 2^(10/3) life cost; HD law = 7000 h; IEC halving; power-mean vs hand calc; FEMTO β = 1.73 from 17 bearings; FANUC reference duty = 1 kW ±1.5%; G1 reference duty = battery anchor ±5%; G1 joint limits = official URDF (knee 139 / hip 88 / arm 25 N·m); **no G1 joint above its URDF effort limit at rated-class MuJoCo duty**; drive current ×1.5 ⇒ copper heat ×2.25 exactly; G1 left/right duty symmetric; X2 battery anchor (~250 W) ±5%, actuator classes = X1-URDF proxy values, 33.8 kg datasheet mass, left/right symmetric; Paderborn anchor wired in; J2 winding in the 60–110 °C class-F band at rated duty; **gearbox-first failure inside the 30k–80k h field band at rated duty** | PASS |
 
 The last two are the reality-plausibility gates: the model was *not* tuned
 to them — rated torques and thermal parameters came from the static load
@@ -83,41 +99,43 @@ analysis and scaling laws, and the band membership emerged.
 
 | Robot | Action (payload) | Hottest winding | First failure | Median | P10 |
 |---|---|---|---|---|---|
-| M-10iD/12 | cartons 10 kg | J3 100 °C | J3 gearbox | 55,916 h (6.4 y) | 18,820 h |
-| M-10iD/12 | belt 25 kg (2.1× rated) | J3 204 °C → **trips** | J3 gearbox | 1,936 h | 652 h |
-| M-10iD/12 | palletize 40 kg (3.3× rated) | J3 233 °C → **trips** | J3 gearbox | 851 h | 286 h |
-| Unitree G1 | cartons → 2.5 kg | hip 100 °C (borderline) | ankle gearbox | 14,636 h (20 mo) | 4,926 h |
-| Unitree G1 | belt → 6.25 kg (2.1× arm rating) | shoulder 226 °C → **trips** | shoulder gearbox | 1,702 h | 573 h |
-| Unitree G1 | palletize → 10 kg (3.3×) | shoulder 552 °C → **trips** | shoulder gearbox | 322 h | 108 h |
-| AgiBot X2 | cartons → 1.67 kg | shoulder 129 °C → **trips** | shoulder gearbox | 9,537 h (13 mo) | 3,210 h |
-| AgiBot X2 | belt → 4.17 kg | shoulder 274 °C → **trips** | shoulder gearbox | 2,272 h | 765 h |
-| AgiBot X2 | palletize → 6.67 kg | shoulder 629 °C → **trips** | shoulder gearbox | 477 h | 161 h |
+| M-10iD/12 | cartons 10 kg | J2 98 °C | J2 gearbox | 90,564 h (10.3 y) | 30,482 h |
+| M-10iD/12 | belt 25 kg (2.1× rated) | J2 80 °C | J2 encoder | 325,982 h | 109,718 h |
+| M-10iD/12 | palletize 40 kg (3.3× rated) | J2 265 °C → **trips** | J2 gearbox | 1,096 h | 369 h |
+| Unitree G1 | cartons → 2.5 kg | ankle 43 °C | ankle gearbox | 16,423 h (1.9 y) | 5,528 h |
+| Unitree G1 | belt → 6.25 kg (2.1× arm rating) | shoulder 63 °C | shoulder gearbox | 3,505 h | 1,180 h |
+| Unitree G1 | palletize → 10 kg (3.3×) | shoulder 110 °C → **trips** | shoulder gearbox | 269 h | 90 h |
+| AgiBot X2 | cartons → 1.67 kg | shoulder 29 °C | shoulder gearbox | 98,452 h (11.2 y) | 33,137 h |
+| AgiBot X2 | belt → 4.17 kg | shoulder 31 °C | shoulder gearbox | 59,326 h (6.8 y) | 19,968 h |
+| AgiBot X2 | palletize → 6.67 kg | shoulder 41 °C | shoulder gearbox | 11,556 h (1.3 y) | 3,889 h |
 
 Reading these correctly:
 
 - **The gearbox dies first almost everywhere** — not assumed; it emerges from
-  the catalog exponents. At rated duty the median lands mid-band of the
-  30k–80k h field experience.
+  the catalog exponents. At rated duty the median lands inside the
+  30k–80k h field experience band (69,055 h at the gate's rated-class
+  point).
 - **Overload is priced by the 10/3 law**: 2× torque ≈ 10× shorter gearbox
-  life. The 25/40 kg duties on a 12 kg robot are deliberate overload
-  scenarios and the model treats them as such (over-torque flags, thermal
-  trips, collapsed life).
+  life. The 40 kg duty on a 12 kg robot is a deliberate overload scenario
+  and the model treats it as such (over-torque flags, thermal trips,
+  collapsed life). The 25 kg belt duty is the instructive counter-example:
+  its MuJoCo torque duty is *gentler* than the carton cycle (shorter reach,
+  no deep floor pick), so J2 runs cooler and the mechanics outlive the
+  encoder's constant hazard floor.
 - **"Trips" means thermally infeasible as a continuous duty**: a real
-  controller cuts torque at the protection limit (70 °C servo / 155 °C
-  class F). The model reports time-to-trip and accumulates damage at the
-  capped temperature — it does not pretend a 500 °C winding.
-- **The G1's legs pay rent even unloaded**: quasi-direct-drive joints hold
-  torque with copper current (no self-locking reduction), so standing
-  manipulation keeps the hips near 100 °C at full duty — the borderline is
-  real, and it is why humanoid duty cycling matters. Arms become the
-  bottleneck as payload rises; ankles accumulate gear damage from the
-  constant balance activity.
+  controller cuts torque at the protection limit. The model reports
+  time-to-trip and accumulates damage at the capped temperature.
+- **Humanoid legs run cool but their gearboxes still age**: the
+  contact-consistent inverse dynamics puts ~10 N·m of standing ankle torque
+  through the G1's ankles all duty long (CoP ahead of the ankle axis —
+  same as a standing human). Thermally trivial, but the planetary gear
+  law integrates it: the ankle gearbox is the G1's first predicted failure
+  at the carton duty.
 - **The X2's signature is its arms**: with ~20 N·m arm joints (ESTIMATED —
-  unpublished) against 120 N·m legs, the shoulder gear train is first to die
-  at every duty, and even the carton duty runs its shoulders past protection
-  at 100% duty cycle. Its legs, geared lower and slower than the G1's
-  (X1-URDF proxy: 8 rad/s), coast. If AgiBot's real arm rating is higher,
-  these lives scale up by the cube-law — the ESTIMATED range brackets it.
+  unpublished) against 120 N·m legs, the shoulder gear train is first to
+  die at every duty. Its legs, geared lower and slower than the G1's
+  (X1-URDF proxy), coast. If AgiBot's real arm rating is higher, these
+  lives scale up by the cube-law — the ESTIMATED range brackets it.
 - **Failure time is a band, not a date**: identical measured bearings under
   identical load differed 3.2–10.7×. Quoting only the median would
   misrepresent the physics; the UI always shows P10 → median → 63%.
@@ -127,8 +145,9 @@ Reading these correctly:
 - **No circular training.** The surrogate is *labeled* as a distillation;
   the physics itself is never fitted to its own output. The only duty-level
   calibrations are one number per robot, each against a published total —
-  FANUC controller overhead vs the datasheet 1 kW, G1 copper coefficient vs
-  the battery/runtime anchor — both recorded in
+  FANUC controller overhead vs the datasheet 1 kW, humanoid
+  balance/locomotion overhead vs the battery/runtime anchor (copper
+  coefficients stay at their motor-physics seeds) — all recorded in
   `params/generated/calibration.json`.
 - **Provenance is enforced, not aspirational.** The loader refuses ESTIMATED
   values without ranges, values outside their own ranges, and unknown tags.
@@ -141,7 +160,18 @@ Reading these correctly:
   first electrical calibration scheme was circular (scaled copper loss to
   hit the 1 kW anchor — a 13.6× fudge); replaced by datasheet-anchored
   losses + overhead calibration. The bearing law initially omitted the ISO
-  281 speed term; the "gearbox-first in field band" gate caught it.
+  281 speed term; the "gearbox-first in field band" gate caught it. In the
+  MuJoCo round: the authored FANUC MJCF initially compiled with MuJoCo's
+  default degree units, turning radian joint ranges into ±1.5° limits whose
+  constraint forces produced 10⁶ N·m "torques" (caught by the effort-limit
+  gate; fixed with `angle="radian"`); the same phantom-constraint failure
+  mode reappeared on the G1 when a deep-crouch target exceeded the official
+  model's −0.87 rad ankle range — fixed by clamping the choreography to
+  each model's own joint limits and excluding constraint forces from the
+  inverse solve. A closed-loop PD standing controller was tried first and
+  abandoned as non-deterministic (fell over, railed at effort limits);
+  replaced by contact-consistent inverse dynamics with an exact
+  minimum-norm ground-reaction solve.
 
 ## 6. Limitations, in order of how much they matter
 
@@ -153,17 +183,22 @@ Reading these correctly:
 2. **FANUC internals are estimated within datasheet constraints** (per-joint
    ratings, mass split, efficiencies). The 1 kW and 145 kg anchors constrain
    sums, not the split.
-2b. **The X2 is the most proxied robot in the model**: no public URDF —
-   geometry and mass split are scaled from the G1's measured chain, leg
-   actuator classes from AgiBot's open-source X1, arm classes ESTIMATED.
+2b. **The X2 is the most proxied robot in the model**: no public X2 URDF —
+   leg geometry, motor positions and actuator classes come from AgiBot's
+   open-source X1 URDF (capped at the X2's published 120 N·m), the mass
+   split is a documented proxy, arm classes ESTIMATED.
    Its absolute numbers deserve the widest error bars of the three; the
    structural story (arm-limited, leg-lazy) is robust to the ranges.
-3. **Quasi-static lumped dynamics**, not full multibody — the FANUC uses a
-   planar gravity chain, the G1 a stance/carry chain with pose scalars
-   (crouch, lift, waist, sway). Gravity-dominated torques are captured;
-   dynamic coupling and impacts are underestimated. Locomotion is not
-   modeled at all — the G1 works standing, and walking would add hip/knee
-   duty this model does not price.
+3. **The MuJoCo layer is inverse dynamics over a prescribed choreography,
+   not learned motion.** Full multibody gravity, inertia and Coriolis
+   coupling are in (that is what `mj_inverse` computes), but the motion
+   itself is a scripted crouch/lift/waist/sway cycle, not motion-captured
+   or RL-derived factory work; impacts and grasp transients are not
+   modeled. The ground-reaction distribution is the minimum-norm solve
+   over eight sole points — a real controller's CoP policy would differ in
+   detail. Locomotion is not simulated — the humanoids work standing; the
+   battery-anchor gap that walking/balancing would consume is booked as
+   the recorded balance overhead, not priced per joint.
 4. **Thermal scaling across 3 orders of magnitude** (52 kW machine → 25 N·m
    wrist joints) rests on similarity laws. The G1's QDD thermal resistances
    and copper coefficient are the least-anchored numbers; the battery

@@ -13,11 +13,13 @@ spanning the factory:
 across three factory actions — **carrying cartons**, **belt-to-belt
 transfer**, **heavy palletizing** — with payload, ambient, **whole-robot
 drive current**, robot, action and elapsed duty (0–60 min session window)
-as slidable inputs in an interactive console (`web/index.html`). Motor dots
-in the robot view sit where the URDFs put the actual modules (the G1's
-hip-yaw motor is 46% down the thigh; the FANUC's J4 motor is at the forearm
-root, not the wrist), and the current slider reports pack/line amps, total
-heat output, and battery runtime.
+as slidable inputs in an interactive console (`web/index.html`). Torque
+duties come from **MuJoCo physics simulation** (the G1 runs on DeepMind's
+official `mujoco_menagerie` model — Unitree's own masses and limits).
+Motor dots in the robot view sit where the URDFs put the actual modules
+(the G1's hip-yaw motor is 46% down the thigh; the FANUC's J4 motor is at
+the forearm root, not the wrist), and the current slider reports pack/line
+amps, total heat output, and battery runtime.
 
 > Every joint carries winding + case thermal nodes, gearbox, bearing,
 > winding-insulation and encoder damage models with competing risks and
@@ -48,33 +50,41 @@ and [`REPORT.md`](REPORT.md) for what the model can and cannot claim.
 
 | Robot | Action (payload) | Avg. power | First failure | Median life | P10 |
 |---|---|---|---|---|---|
-| M-10iD/12 | cartons (10 kg) | 1000 W | J3 gearbox | **6.4 y** | 2.1 y |
-| M-10iD/12 | belt transfer (25 kg — 2× overload) | 1110 W | J3 gearbox | 81 d | 27 d |
-| M-10iD/12 | palletize (40 kg — 3.3× overload) | 1105 W | J3 gearbox | 35 d | 12 d |
-| Unitree G1 | cartons (→2.5 kg scaled) | 215 W | ankle gearbox | **20 mo** | 7 mo |
-| Unitree G1 | belt transfer (→6.25 kg, 2× arm rating) | 240 W | shoulder gearbox | 71 d | 24 d |
-| Unitree G1 | palletize (→10 kg, 3.3×) | 601 W | shoulder gearbox | 13 d | 4.5 d |
-| AgiBot X2 | cartons (→1.67 kg scaled) | 250 W | shoulder gearbox | **13 mo** | 4.5 mo |
-| AgiBot X2 | belt transfer (→4.17 kg) | 260 W | shoulder gearbox | 95 d | 32 d |
-| AgiBot X2 | palletize (→6.67 kg) | 622 W | shoulder gearbox | 20 d | 6.7 d |
+| M-10iD/12 | cartons (10 kg) | 1000 W | J2 gearbox | **10.3 y** | 3.5 y |
+| M-10iD/12 | belt transfer (25 kg — 2× overload, gentler cycle) | 936 W | J2 encoder | 37 y | 12.5 y |
+| M-10iD/12 | palletize (40 kg — 3.3× overload) | 1180 W → **trips** | J2 gearbox | 46 d | 15 d |
+| Unitree G1 | cartons (→2.5 kg scaled) | 215 W | ankle gearbox | **1.9 y** | 7.6 mo |
+| Unitree G1 | belt transfer (→6.25 kg, 2× arm rating) | 209 W | shoulder gearbox | 146 d | 49 d |
+| Unitree G1 | palletize (→10 kg, 3.3×) | 277 W → **trips** | shoulder gearbox | 11 d | 3.8 d |
+| AgiBot X2 | cartons (→1.67 kg scaled) | 250 W | shoulder gearbox | **11.2 y** | 3.8 y |
+| AgiBot X2 | belt transfer (→4.17 kg) | 235 W | shoulder gearbox | 6.8 y | 2.3 y |
+| AgiBot X2 | palletize (→6.67 kg) | 266 W | shoulder gearbox | 1.3 y | 162 d |
 
 The FANUC at rated-class duty lands gearbox-first in the **30,000–80,000 h**
-field-experience band. The G1 story is different and honest: a standing
-humanoid burns copper *holding* its own weight (QDD joints have no
-self-locking gearing), its hips run at ~100 °C at full duty, and at 2× its
-arm rating the shoulder gear train dominates. The X2's lighter ~20 N·m arms make its
-shoulders the bottleneck at every duty — a genuinely different failure
-signature from the G1, driven by the actuator classes, not assumed. Overload
-collapses life exactly as the T^(10/3)-class laws price it.
+field-experience band. The G1 story is different and honest: QDD joints
+have no self-locking gearing, so the MuJoCo inverse dynamics puts ~10 N·m
+of standing torque through each ankle all duty long (centre of pressure
+ahead of the ankle axis — same as a standing human); thermally trivial,
+but the planetary gear law integrates it into the G1's first predicted
+failure. At 2× its arm rating the shoulder gear train dominates. The X2's
+lighter ~20 N·m arms make its shoulders the bottleneck at every duty — a
+genuinely different failure signature from the G1, driven by the actuator
+classes, not assumed. Overload collapses life exactly as the
+T^(10/3)-class laws price it.
 
 ## Run it
 
 ```bash
 pip install numpy pyyaml
-PYTHONPATH=src python tests/test_gates.py        # 45 validation gates
+PYTHONPATH=src python tests/test_gates.py        # 48 validation gates
 PYTHONPATH=src python src/train_surrogate.py     # trains all three surrogate nets (CPU, ~10 min)
 PYTHONPATH=src python src/export_web.py          # builds web/data.json
 python -m http.server -d web 8000                # open http://localhost:8000
+
+# optional — regenerate the MuJoCo torque caches (pip install mujoco;
+# needs the official mujoco_menagerie unitree_g1 model and AgiBot's
+# agibot_x1_train URDF checked out, paths at the top of src/mjsim.py):
+PYTHONPATH=src python src/mjsim.py
 ```
 
 The console: pick robot / task / ambient, slide **payload** (live
@@ -86,6 +96,13 @@ model provenance, specs. All physics runs client-side in closed form.
 
 ## How the world model is trained
 
+0. **Torque layer — MuJoCo physics simulation** (`src/mjsim.py`, caches in
+   `params/generated/mj_duty/`): the G1 on DeepMind's official
+   `mujoco_menagerie` model, the X2 on an authored MJCF from AgiBot's
+   open-source X1 leg chain, the FANUC on an authored MJCF from datasheet
+   geometry. Contact-consistent inverse dynamics: `mj_inverse` +
+   minimum-norm ground-reaction solve over the sole contact points; base
+   residual ~1e-13 N, payload affinity exactly 0, both recorded per cache.
 1. **Thermal core** — identified on measured Paderborn data (kept in
    `params/anchors/paderborn/`), scaled per actuator by mass/area similarity.
 2. **Failure core** — manufacturer catalog equations, reproduced exactly at
@@ -93,12 +110,14 @@ model provenance, specs. All physics runs client-side in closed form.
 3. **Neural surrogates** (`params/generated/surrogate.json`, one net per
    robot) — trained free & locally on domain-randomized physics rollouts;
    held-out (payload/ambient bands never trained on): winding MAE
-   **0.64–0.70 K**, life error **7–15%**. Distillation of the physics, and
+   **0.24–0.62 K**, life error **2–7%**. Distillation of the physics, and
    labeled as such — the anchors above do the truth-tracking.
 4. **Calibration, recorded not hidden** (`params/generated/calibration.json`):
    FANUC controller overhead solved against the 1 kW datasheet average; each
-   humanoid's ESTIMATED QDD copper coefficient scaled once against its own
-   battery/runtime anchor (G1 ~215 W, X2 ~250 W).
+   humanoid's battery/runtime anchor gap (walking + balance stabilization
+   the stationary duty doesn't spend) booked as a recorded
+   balance/locomotion overhead (G1 130 W, X2 168 W) — copper coefficients
+   stay at their motor-physics seeds.
 
 ## Repo map
 
@@ -107,9 +126,9 @@ params/robots/*.yaml         sourced parameters, provenance-tagged, loader-enfor
 params/actions.yaml          the three factory duty cycles
 params/anchors/paderborn/    measured thermal anchor (identified LPTN, splits, TNN result)
 params/anchors/femto_pronostia.json  measured lifetimes + Weibull fit
-params/generated/            calibration + trained surrogates (reproducible artifacts)
-src/                         duty → dynamics (arm + humanoid) → electrical → thermal → failure → world model
-tests/test_gates.py          45 gates: analytical, physics, anchors
+params/generated/            calibration + MuJoCo torque caches (mj_duty/) + trained surrogates
+src/                         duty → MuJoCo inverse dynamics (mjsim) → electrical → thermal → failure → world model
+tests/test_gates.py          48 gates: analytical, physics, anchors
 web/                         the console (self-contained: index.html + data.json)
 docs/DATA_SOURCES.md         every number's provenance
 docs/FAILURE_MODEL.md        the failure math, in full

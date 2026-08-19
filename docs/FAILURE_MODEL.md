@@ -104,8 +104,8 @@ the URDF effort limit (~14 g per N·m, bracketed by the URDF link masses).
 1. **Log a real G1** (free): unitree_sdk2 exposes per-joint temperature and
    current; one standing session plus one carry session would calibrate the
    QDD thermal split and copper coefficient directly.
-2. A torque-transducer measurement of any joint would test the quasi-static
-   dynamics directly.
+2. A torque-transducer measurement of any joint would test the MuJoCo
+   inverse-dynamics duties directly.
 3. Any maintenance log with joint-replacement hours for an M-10-class robot
    would test the life predictions at their weakest point — absolute level
    (the exponents are manufacturer-committed; the reference lives are the

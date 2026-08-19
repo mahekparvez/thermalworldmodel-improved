@@ -50,8 +50,15 @@ def humanoid_motor_layout(rk: str):
         lay[f"{side}_hip_roll"] = dict(seg="thigh", frac=f(f"{side}_hip_roll", "thigh"))
         lay[f"{side}_hip_yaw"] = dict(seg="thigh", frac=f(f"{side}_hip_yaw", "thigh"))
         lay[f"{side}_knee"] = dict(seg="thigh", frac=1.0)
-        lay[f"{side}_ankle_pitch"] = dict(seg="shin", frac=1.0)
-        lay[f"{side}_ankle_roll"] = dict(seg="shin", frac=1.0, off=0.02)
+        if rk == "unitree_g1":
+            # per Unitree's official anatomy diagram the two ankle actuators
+            # are mounted on the CALF and drive the ankle through connecting
+            # rods; the URDF joint axis (what the FK gives) is at the foot
+            lay[f"{side}_ankle_pitch"] = dict(seg="shin", frac=0.52, rod=1)
+            lay[f"{side}_ankle_roll"] = dict(seg="shin", frac=0.68, rod=1)
+        else:
+            lay[f"{side}_ankle_pitch"] = dict(seg="shin", frac=1.0)
+            lay[f"{side}_ankle_roll"] = dict(seg="shin", frac=1.0, off=0.02)
         # arms: G1 URDF for both (X1 has no arms; X2 tagged proxy)
         z_sp, z_sr = g1[f"{side}_shoulder_pitch"][2], g1[f"{side}_shoulder_roll"][2]
         z_sy, z_el = g1[f"{side}_shoulder_yaw"][2], g1[f"{side}_elbow"][2]
@@ -92,9 +99,12 @@ def motor_meta(rk: str, robot, jn: str, lay):
 
 def export_duty(robot, action_key):
     cyc = worldmodel._cycle(robot, action_key)
-    tb, tk = worldmodel._torques(robot, cyc)
+    tb, tk = worldmodel._torques(robot, cyc, action_key)
     s = slice(0, None, SUB)
+    mjp = os.path.join(PARAMS_DIR, "generated", "mj_duty", f"{robot['key']}__{action_key}.json")
+    mj = json.load(open(mjp)) if os.path.exists(mjp) else None
     d = {
+        "engine": (mj or {}).get("engine"), "engine_source": (mj or {}).get("source"),
         "cycle_s": cyc["cycle_s"],
         "t": np.round(cyc["t"][s], 3).tolist(),
         "loaded": np.asarray(cyc["loaded"])[s].astype(int).tolist(),

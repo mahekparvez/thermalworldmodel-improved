@@ -55,8 +55,20 @@ def _cycle(robot: dict, action_key: str):
                                 robot["ranges_rad"], robot["speeds_rad"])
 
 
-def _torques(robot: dict, cyc: dict):
-    """(tau_base, tau_perkg, omega_matrix) for either robot kind."""
+MJ_DIR = os.path.join(GEN_DIR, "mj_duty")
+
+
+def _torques(robot: dict, cyc: dict, action_key: str | None = None):
+    """(tau_base, tau_perkg); omega written into cyc. Torque source of truth
+    is the cached MuJoCo simulation (src/mjsim.py) — official menagerie G1
+    model, X1-URDF-derived X2, authored FANUC — with the quasi-static chains
+    as documented fallback when a cache is missing."""
+    if action_key:
+        path = os.path.join(MJ_DIR, f"{robot['key']}__{action_key}.json")
+        if os.path.exists(path):
+            d = json.load(open(path))
+            cyc["omega"] = np.array(d["omega"])
+            return np.array(d["tau_base"]), np.array(d["tau_perkg"])
     if robot.get("kind") == "humanoid":
         tb, tk, om = humanoid.cycle_torques(robot, cyc)
         cyc["omega"] = om
@@ -84,13 +96,21 @@ def joint_powers(robot: dict, cyc, tau_traces, cal: float = 1.0):
 
 
 def calibrate_humanoid(robot_key: str) -> float:
-    """Solve the QDD copper-coefficient scalar so the carton reference duty
-    (10 kg factory framing, proportionally mapped) averages the robot's
-    battery/runtime anchor. The humanoid equivalent of the FANUC 1 kW
-    calibration; recorded per robot."""
+    """Reconcile the carton reference duty (10 kg factory framing,
+    proportionally mapped) with the robot's battery/runtime anchor.
+
+    The anchor (battery Wh / published runtime) covers everything the real
+    robot spends: walking, continuous balance stabilization, compute — not
+    just the smooth manipulation choreography simulated here. Forcing the
+    whole anchor into joint copper would inflate the copper coefficient far
+    beyond motor physics, so the copper coefficient stays at its per-class
+    seed (cal = 1) and the gap to the anchor is booked as a recorded
+    balance/locomotion overhead — the humanoid analogue of the FANUC
+    controller-overhead calibration. Only if the seed-copper duty already
+    exceeds the anchor is the coefficient scaled down (cal < 1)."""
     robot = robots.build(robot_key)
     cyc = _cycle(robot, "carton_pick_place")
-    tb, tk = _torques(robot, cyc)
+    tb, tk = _torques(robot, cyc, "carton_pick_place")
     tau = tb + map_payload(robot, 10.0) * tk
     anchor = robot["avg_power_anchor_W"]
 
@@ -99,13 +119,19 @@ def calibrate_humanoid(robot_key: str) -> float:
 
     mech = total(0.0)
     t1 = total(1.0)
-    cal = float(np.clip((anchor - mech) / max(t1 - mech, 1e-9), 0.1, 12.0))
+    if t1 <= anchor:
+        cal = 1.0
+        balance = anchor - t1
+    else:
+        cal = float(np.clip((anchor - mech) / max(t1 - mech, 1e-9), 0.02, 1.0))
+        balance = max(anchor - total(cal), 0.0)
     os.makedirs(GEN_DIR, exist_ok=True)
     path = os.path.join(GEN_DIR, "calibration.json")
     data = json.load(open(path)) if os.path.exists(path) else {}
-    data.update({f"{robot_key}_copper_cal": cal, f"{robot_key}_mech_only_W": mech,
+    data.update({f"{robot_key}_copper_cal": cal, f"{robot_key}_balance_W": balance,
+                 f"{robot_key}_mech_only_W": mech,
                  f"{robot_key}_uncal_total_W": t1, f"{robot_key}_anchor_W": anchor,
-                 f"{robot_key}_note": "cal scales the ESTIMATED QDD copper coefficient so carton duty averages the battery/runtime anchor."})
+                 f"{robot_key}_note": "copper coefficient held at its motor-physics seed; the battery-anchor gap is booked as balance/locomotion overhead (recorded), not as joint heat."})
     json.dump(data, open(path, "w"), indent=1)
     return cal
 
@@ -127,9 +153,8 @@ def calibrate_fanuc() -> float:
     the datasheet total constrains. Recorded, not hidden."""
     robot = robots.build("fanuc_m10id12")
     cyc = _cycle(robot, "carton_pick_place")
-    tb, tk, _ = dynamics.cycle_torques(robot, cyc)
-    fric = dynamics.friction_torque(robot, cyc)
-    tau = tb + 10.0 * tk + fric
+    tb, tk = _torques(robot, cyc, "carton_pick_place")
+    tau = tb + 10.0 * tk
     anchor = robot["avg_power_anchor_W"]
     joints_W = sum(x[2] for x in joint_powers(robot, cyc, tau))
     overhead = float(np.clip(anchor - joints_W, 50.0, 900.0))
@@ -144,9 +169,25 @@ def calibrate_fanuc() -> float:
     return overhead
 
 
+def get_hum_balance(robot_key: str) -> float:
+    """Recorded balance/locomotion overhead (W) solved by calibrate_humanoid."""
+    ck = f"{robot_key}_balance"
+    if ck not in _CAL_CACHE:
+        path = os.path.join(GEN_DIR, "calibration.json")
+        if os.path.exists(path) and f"{robot_key}_balance_W" in json.load(open(path)):
+            _CAL_CACHE[ck] = json.load(open(path))[f"{robot_key}_balance_W"]
+        else:
+            calibrate_humanoid(robot_key)
+            _CAL_CACHE[ck] = json.load(open(path))[f"{robot_key}_balance_W"]
+    return _CAL_CACHE[ck]
+
+
 def get_overhead(robot: dict) -> float:
     if robot["key"] != "fanuc_m10id12":
-        return robot["overhead_W"]
+        base = robot["overhead_W"]
+        if robot.get("kind") == "humanoid":
+            base += get_hum_balance(robot["key"])
+        return base
     if "fanuc" not in _CAL_CACHE:
         path = os.path.join(GEN_DIR, "calibration.json")
         if os.path.exists(path):
@@ -176,7 +217,7 @@ def evaluate(robot_key: str, action_key: str, user_payload_kg: float,
     torque; over-torque and trip flags respond accordingly."""
     robot = robots.build(robot_key)
     cyc = _cycle(robot, action_key)
-    tb, tk = _torques(robot, cyc)
+    tb, tk = _torques(robot, cyc, action_key)
     m_pay = map_payload(robot, user_payload_kg)
     tau = (tb + m_pay * tk) * current_scale
     dt = cyc["cycle_s"] / len(cyc["t"])

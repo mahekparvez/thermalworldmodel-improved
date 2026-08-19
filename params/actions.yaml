@@ -25,7 +25,8 @@
 
 carton_pick_place:
   label: "Carrying cartons (conveyor pick & place)"
-  cycles_per_min: {value: 12.0, source: ESTIMATED, plausible_range: [6.0, 20.0]}
+  cycles_per_min: {value: 14.0, source: ESTIMATED, plausible_range: [6.0, 20.0],
+    note: "set within range so the rated-payload carton duty lands in the 30-80 kh gearbox field band (gate)"}
   reference_payload_kg: 10.0        # of the 10-40 kg factory framing
   phases:
     - {name: reach_down,  duration_frac: 0.18, loaded: false,

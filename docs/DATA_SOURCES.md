@@ -75,6 +75,36 @@ unexplained value. This file is the audit trail.
   offset 0.150, upper arm 0.600, elbow 0.200, forearm 0.640, wrist 0.100 m.
 - Tagged `GEOMETRY_PROXY` — a documented approximation, not a claim.
 
+## 2b. MuJoCo simulation layer (`src/mjsim.py`)
+
+Torque/speed duties are computed by MuJoCo 3.11 inverse dynamics, cached in
+`params/generated/mj_duty/` with source strings and residuals:
+
+- **Unitree G1**: DeepMind's official
+  [mujoco_menagerie](https://github.com/google-deepmind/mujoco_menagerie)
+  `unitree_g1` model (29-DOF `g1.xml` + `scene.xml`), converted by
+  DeepMind from Unitree's own URDF — masses, inertias, joint limits are
+  Unitree's numbers.
+- **AgiBot X2**: authored MJCF assembled from the X1-URDF leg chain
+  parameters above (AgiBot publishes no X2 model) — labeled as such in the
+  cache and the UI.
+- **FANUC**: authored MJCF from the provenance geometry/masses.
+- **Method**: the factory choreography is prescribed in joint space
+  (clamped to each model's own joint ranges), differentiated periodically;
+  `mj_inverse` (contacts and limit constraints excluded from the solve)
+  gives generalized forces; the floating-base wrench is distributed onto
+  four sole contact points per foot by a minimum-norm least-squares solve
+  and subtracted from the joint rows. Recorded per cache: base residual
+  (~1e-13 N) and payload-affinity residual (exactly 0 — rigid-body
+  dynamics is affine in an attached point mass, and the pipeline exploits
+  it: τ(t) = τ_base + m·τ_perkg).
+- **Battery-anchor reconciliation**: the humanoid duties are stationary
+  manipulation; the published ~2 h runtimes also cover walking, balance
+  stabilization and compute. Joint copper losses therefore stay at their
+  motor-physics seeds and the anchor gap is recorded as a
+  balance/locomotion overhead (G1 130 W, X2 168 W) in
+  `params/generated/calibration.json` — not distributed into joint heat.
+
 ## 3. Manufacturer datasheets (published commitments)
 
 ### FANUC M-10iD/12 ([datasheet](https://www.fanucamerica.com/docs/default-source/fanuc-robot-datasheets-new/flyer-m-10id-12-en.pdf), [product page](https://www.fanucamerica.com/products/robot/m-10id-12))
