@@ -11,9 +11,13 @@ spanning the factory:
 - **FANUC M-10iD/12** (12 kg industrial 6-axis, RV + wrist precision reducers)
 
 across three factory actions — **carrying cartons**, **belt-to-belt
-transfer**, **heavy palletizing** — with payload, ambient, robot, action and
-**elapsed time as slidable inputs** in an interactive console
-(`web/index.html`).
+transfer**, **heavy palletizing** — with payload, ambient, **whole-robot
+drive current**, robot, action and elapsed duty (0–60 min session window)
+as slidable inputs in an interactive console (`web/index.html`). Motor dots
+in the robot view sit where the URDFs put the actual modules (the G1's
+hip-yaw motor is 46% down the thigh; the FANUC's J4 motor is at the forearm
+root, not the wrist), and the current slider reports pack/line amps, total
+heat output, and battery runtime.
 
 > Every joint carries winding + case thermal nodes, gearbox, bearing,
 > winding-insulation and encoder damage models with competing risks and

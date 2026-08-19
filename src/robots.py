@@ -83,6 +83,10 @@ def _build_humanoid(key: str) -> dict:
         act=act,
         overhead_W=val(r["meta"], "compute_overhead_W"),
         avg_power_anchor_W=val(r["meta"], "avg_power_anchor_W"),
+        power=dict(kind="battery", V_bus=48.0,
+                   Wh=val(r["meta"], "battery_Wh"),
+                   note=("13S pack, ~48 V nominal (DERIVED)" if key == "unitree_g1"
+                         else "500 Wh swappable pack; bus voltage unpublished, 48 V-class ESTIMATED")),
         ambient_default=25.0,
     )
 
@@ -161,6 +165,8 @@ def _build_fanuc() -> dict:
         payload_rated=val(r["meta"], "payload_rated_kg"),
         payload_mode="absolute", payload_ref=None,
         act=act,
+        power=dict(kind="mains", V_bus=480.0, pf=0.85,
+                   note="R-30iB Plus on 480 V 3-phase; pf ESTIMATED"),
         overhead_W=250.0,        # R-30iB controller + drives idle, ESTIMATED; scaled by 1 kW anchor calibration
         ambient_default=25.0,
         avg_power_anchor_W=val(r["meta"], "avg_power_kW") * 1000.0,

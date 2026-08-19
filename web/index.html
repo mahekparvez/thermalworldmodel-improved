@@ -7,8 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2213%22>🦾</text></svg>">
 <style>
   /* Bench-instrument chrome: light cool-gray shell, white panels, one
-     instrument-blue accent, a dark scope inset for the robot view. Single
-     deliberate theme; every surface and color painted explicitly. */
+     instrument-blue accent, a dark scope inset for the robot view. */
   :root{
     --chrome:#e8eaed; --panel:#ffffff; --panel2:#f4f6f8; --ink:#1a1d21;
     --muted:#667080; --hair:#d3d8de; --hair2:#e7eaee; --accent:#0d5fa6;
@@ -39,38 +38,40 @@
     cursor:pointer; border-right:1px solid var(--hair)}
   .seg button:last-child{border-right:none}
   .seg button.on{background:var(--accent); color:#fff}
-  .seg button:focus-visible,.robotpick button:focus-visible,.tabs button:focus-visible,button:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
-  .payload{flex:1; min-width:300px; max-width:460px}
-  .payload .row{display:flex; justify-content:space-between; align-items:baseline}
-  .payload .val{font:600 16px var(--mono)}
-  .payload .map{font-size:11.5px; color:var(--muted)}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+  .sliderfield{min-width:200px}
+  .sliderfield .row{display:flex; justify-content:space-between; align-items:baseline; gap:8px}
+  .sliderfield .val{font:600 15px var(--mono)}
+  .sliderfield .sub{font-size:11px; color:var(--muted)}
   input[type=range]{width:100%; accent-color:var(--accent); height:20px}
-  .pl-note{font-size:12px; margin-top:2px}
-  .pl-note.ok{color:var(--good-text)} .pl-note.warn{color:var(--warning)} .pl-note.bad{color:var(--serious)}
+  .payload{flex:1; max-width:320px}
   .main{display:grid; grid-template-columns:minmax(400px,45%) 1fr; gap:12px; padding:0 18px 18px; align-items:start}
   .scopecard{background:var(--panel); border:1px solid var(--hair); border-radius:6px; padding:10px; display:flex; flex-direction:column}
-  .scopewrap{position:relative; height:clamp(430px, calc(100vh - 330px), 660px); background:var(--scope); border-radius:5px; overflow:hidden;
+  .scopewrap{position:relative; height:clamp(340px, calc(100vh - 470px), 540px); background:var(--scope); border-radius:5px; overflow:hidden;
     box-shadow:inset 0 1px 8px rgba(0,0,0,.5)}
   #scope{width:100%; height:100%; display:block}
   .scope-legend{position:absolute; left:12px; bottom:12px; color:var(--scope-ink); font-size:11px}
   .scope-legend .bar{width:150px; height:7px; border-radius:4px; margin:5px 0 3px;
     background:linear-gradient(90deg,#3987e5,#199e70,#c98500,#ec835a,#d03b3b)}
   .scope-legend .lab{display:flex; justify-content:space-between; font-family:var(--mono); font-size:10px; opacity:.8}
-  .alerts{position:absolute; top:10px; left:12px; right:12px; display:flex; flex-direction:column; gap:5px}
-  .alert{font-size:11.5px; padding:5px 9px; border-radius:4px; display:flex; gap:6px; align-items:center}
-  .alert.crit{color:#ffd9d9; background:rgba(179,44,44,.28); border:1px solid rgba(227,110,110,.5)}
-  .alert.warn{color:#ffe9bd; background:rgba(170,110,0,.22); border:1px solid rgba(230,180,80,.45)}
-  .timebox{display:flex; gap:12px; align-items:center; margin-top:10px; flex-wrap:wrap}
-  .timebox .readout{font:600 17px var(--mono); min-width:84px; text-align:right}
+  .timebox{display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap}
+  .timebox .readout{font:600 17px var(--mono); min-width:88px; text-align:right}
   .timebox label{font-size:11.5px; color:var(--muted)}
-  .timebox input[type=range]{flex:1; min-width:140px}
+  .timebox input[type=range]{flex:1; min-width:130px}
   .timebox .jumps{display:flex; gap:5px}
   .timebox .jumps button, .timebox #playBtn{border:1px solid var(--hair); background:var(--panel2); color:var(--ink);
     font:inherit; font-size:12px; padding:4px 9px; border-radius:4px; cursor:pointer}
   .timebox .jumps button:hover, .timebox #playBtn:hover{border-color:var(--accent); color:var(--accent)}
+  .statusbox{margin-top:10px; border:1px solid var(--hair); border-radius:5px; background:var(--panel2);
+    padding:9px 12px; font-size:12.5px; line-height:1.6; max-height:190px; overflow-y:auto}
+  .statusbox .h{font-size:11px; color:var(--muted); margin-bottom:4px; font-weight:600}
+  .statusbox .warn{color:var(--warning)}
+  .statusbox .crit{color:var(--critical); font-weight:600}
+  .statusbox .ok{color:var(--good-text)}
+  .statusbox .num{font-family:var(--mono); font-variant-numeric:tabular-nums}
   .datacard{background:var(--panel); border:1px solid var(--hair); border-radius:6px; display:flex; flex-direction:column; min-width:0; max-height:calc(100vh - 240px); min-height:560px}
-  .tabs{display:flex; border-bottom:1px solid var(--hair); padding:0 8px}
-  .tabs button{border:none; background:none; font:inherit; font-size:13.5px; padding:11px 14px; color:var(--muted);
+  .tabs{display:flex; border-bottom:1px solid var(--hair); padding:0 8px; flex-wrap:wrap}
+  .tabs button{border:none; background:none; font:inherit; font-size:13.5px; padding:11px 13px; color:var(--muted);
     cursor:pointer; border-bottom:2px solid transparent}
   .tabs button.on{color:var(--ink); font-weight:600; border-bottom-color:var(--accent)}
   .tabbody{padding:14px 16px; overflow:auto; flex:1; min-height:0}
@@ -80,6 +81,7 @@
   th{color:var(--muted); font-weight:600; text-align:right; padding:6px 8px; border-bottom:1px solid var(--hair); white-space:nowrap}
   td{text-align:right; padding:5px 8px; border-bottom:1px solid var(--hair2); font-variant-numeric:tabular-nums; white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
+  td.wrap{white-space:normal; text-align:left; min-width:170px}
   tr.grouphead td{background:var(--panel2); color:var(--muted); font-size:11.5px; font-weight:600; text-align:left}
   .dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:baseline}
   .chip{display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:10px}
@@ -92,7 +94,7 @@
   canvas.chart{width:100%; display:block; background:var(--panel); border:1px solid var(--hair); border-radius:5px}
   .legendrow{display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin:6px 2px}
   .legendrow span{display:flex; align-items:center; gap:5px}
-  .note{color:var(--muted); font-size:12.5px; line-height:1.55; margin:8px 0; max-width:70ch}
+  .note{color:var(--muted); font-size:12.5px; line-height:1.55; margin:8px 0; max-width:72ch}
   .note b{color:var(--ink)}
   .dlrow{display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap}
   .dlrow button{border:1px solid var(--accent); background:var(--accent-soft); color:var(--accent);
@@ -103,9 +105,8 @@
   .kv .k{color:var(--muted)}
   .tooltip{position:fixed; pointer-events:none; background:#fff; color:var(--ink); border:1px solid var(--hair);
     box-shadow:0 3px 14px rgba(20,30,40,.14); border-radius:5px; padding:7px 10px; font-size:11.5px; z-index:40;
-    display:none; line-height:1.5; font-variant-numeric:tabular-nums}
-  @media (max-width:960px){ .main{grid-template-columns:1fr} .scopewrap{min-height:420px} }
-  @media (prefers-reduced-motion:reduce){ .anim{animation:none} }
+    display:none; line-height:1.5; font-variant-numeric:tabular-nums; max-width:280px}
+  @media (max-width:960px){ .main{grid-template-columns:1fr} .scopewrap{height:420px} }
 </style>
 </head>
 <body>
@@ -120,34 +121,40 @@
 </div>
 
 <div class="settings">
-  <div class="field"><label for="segTask">Task</label><div class="seg" id="segTask"></div></div>
-  <div class="field payload"><label>Payload carried</label>
-    <div class="row"><span class="map" id="plMapped"></span><span class="val" id="plVal">6.0 kg</span></div>
+  <div class="field"><label>Task</label><div class="seg" id="segTask"></div></div>
+  <div class="field sliderfield payload"><label>Payload carried</label>
+    <div class="row"><span class="sub" id="plMapped"></span><span class="val" id="plVal">6.0 kg</span></div>
     <input type="range" id="plSlider" min="0" max="48" step="0.2" value="6" aria-label="Payload carried, kg">
-    <div class="pl-note ok" id="plNote"></div>
   </div>
-  <div class="field"><label for="segAmb">Ambient</label><div class="seg" id="segAmb"></div></div>
+  <div class="field sliderfield" style="min-width:260px"><label>Drive current — whole robot</label>
+    <div class="row"><span class="sub" id="curSub"></span><span class="val" id="curVal">×1.00</span></div>
+    <input type="range" id="curSlider" min="25" max="175" step="1" value="100" aria-label="Drive current scale, percent">
+  </div>
+  <div class="field sliderfield" style="min-width:170px"><label>Ambient</label>
+    <div class="row"><span class="sub"></span><span class="val" id="ambVal">25 °C</span></div>
+    <input type="range" id="ambSlider" min="10" max="45" step="1" value="25" aria-label="Ambient temperature, Celsius">
+  </div>
 </div>
 
 <div class="main">
   <div class="scopecard">
     <div class="scopewrap">
       <canvas id="scope"></canvas>
-      <div class="alerts" id="alerts"></div>
       <div class="scope-legend">Winding temperature
         <div class="bar"></div><div class="lab"><span id="lgA">25 °C</span><span id="lgW"></span><span id="lgC"></span></div>
       </div>
     </div>
     <div class="timebox">
       <label for="tSlider">Elapsed duty</label>
-      <span class="readout" id="clock">1.0 h</span>
-      <input type="range" id="tSlider" min="0" max="1000" value="180" aria-label="Elapsed duty time">
+      <span class="readout" id="clock">15.0 min</span>
+      <input type="range" id="tSlider" min="0" max="60" step="0.25" value="15" aria-label="Elapsed duty, minutes">
       <button id="playBtn">Play</button>
       <div class="jumps">
-        <button data-jump="0.5">30 min</button><button data-jump="8">8 h</button>
-        <button data-jump="720">1 mo</button><button data-jump="8760">1 y</button><button data-jump="43800">5 y</button>
+        <button data-jump="5">5</button><button data-jump="15">15</button>
+        <button data-jump="30">30</button><button data-jump="60">60 min</button>
       </div>
     </div>
+    <div class="statusbox" id="statusBox"></div>
   </div>
   <div class="datacard">
     <div class="tabs" id="tabs"></div>
@@ -160,16 +167,15 @@
 'use strict';
 const $=q=>document.querySelector(q);
 const SERIES=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#4a3aa7'];
-const AMBIENTS=[15,25,35,45];
 let D=null;
-let S={robot:'unitree_g1', action:'carton_pick_place', payload:6, ambient:25, t_h:1.0, tab:'Joints', playing:false};
+let S={robot:'unitree_g1', action:'carton_pick_place', payload:6, ambient:25, k:1.0, t_min:15, tab:'Joints', playing:false};
 let CACHE=null, SUST=null;
 
-/* ---------------- physics (JS port of src/*.py) ---------------- */
+/* ------------- physics (JS port of src/*.py; k = drive current scale) ------------- */
 function powerMean(tau,p){let s=0;for(const x of tau)s+=Math.pow(Math.abs(x),p);return Math.pow(s/tau.length,1/p);}
 function greaseAccel(T,base,halve){return Math.pow(2,Math.max(0,T-base)/halve);}
-function jointTau(dy,ji,m){const n=dy.t.length,out=new Array(n);
-  for(let i=0;i<n;i++)out[i]=dy.tau_base[i][ji]+m*dy.tau_perkg[i][ji];return out;}
+function jointTau(dy,ji,m,k){const n=dy.t.length,out=new Array(n);
+  for(let i=0;i<n;i++)out[i]=(dy.tau_base[i][ji]+m*dy.tau_perkg[i][ji])*k;return out;}
 
 function losses(act,tau,w,cal){
   const n=tau.length;let Pw=0,Pc=0,Pe=0;
@@ -220,17 +226,17 @@ function modeLives(act,tau,w,TwD,TcD){
 function weibull(L10,beta){const eta=L10/Math.pow(-Math.log(0.9),1/beta);
   return {p10:L10, med:eta*Math.pow(Math.log(2),1/beta), eta};}
 
-function evaluate(rk,ak,payload,ambient){
+function evaluate(rk,ak,payload,ambient,k){
   const R=D.robots[rk], dy=R.duty[ak];
   const m=R.payload_mode==='absolute'?payload:payload/R.payload_ref*R.payload_rated;
   const joints=R.joints.map((jn,ji)=>{
-    const act=R.act[jn], tau=jointTau(dy,ji,m), w=dy.omega.map(r=>r[ji]);
+    const act=R.act[jn], tau=jointTau(dy,ji,m,k), w=dy.omega.map(r=>r[ji]);
     const [Pw,Pc,Pe]=losses(act,tau,w,R.cal);
     const [Twss,Tcss]=steady(act,Pw,Pc,ambient);
     const TwD=Math.min(Twss,act.T_crit), TcD=Math.min(Tcss,act.T_crit-5);
     const lives=modeLives(act,tau,w,TwD,TcD);
     let rate=0,first=null,firstL=Infinity;
-    for(const[k,L]of Object.entries(lives)){rate+=1/L;if(L<firstL){firstL=L;first=k;}}
+    for(const[kk,L]of Object.entries(lives)){rate+=1/L;if(L<firstL){firstL=L;first=kk;}}
     const life=1/rate, wb=weibull(life,act.fail.weibull_beta);
     let peak=0,rms=0;for(const x of tau){peak=Math.max(peak,Math.abs(x));rms+=x*x;}
     rms=Math.sqrt(rms/tau.length);
@@ -240,18 +246,18 @@ function evaluate(rk,ak,payload,ambient){
       for(let i=0;i<ts.length;i++)if(tr[i][0]>=act.T_crit){trip=ts[i]/3600;break;}}
     return {jn,act,tau,w,Pw,Pc,Pe,Twss,Tcss,lives,life,first,wb,
       rms,peak,cubic:powerMean(tau,act.fail.gear_p),
-      overT:Twss>act.T_crit, overQ:peak>act.peak_torque, trip,
-      group:R.groups?R.groups[jn]:jn};
+      overT:Twss>act.T_crit, overQ:peak>act.peak_torque, trip};
   });
-  let total=R.overhead_W;for(const j of joints)total+=j.Pe;
-  return {rk,ak,m,payload,ambient,joints,total,dy};
+  let total=R.overhead_W, heat=0;
+  for(const j of joints){total+=j.Pe;heat+=j.Pw+j.Pc;}
+  return {rk,ak,m,payload,ambient,k,joints,total,heat,dy};
 }
-function tempsAt(res,t_h){const ts=[Math.max(t_h,1e-4)*3600];
+function tempsAt(res,t_min){const ts=[Math.max(t_min,1e-3)*60];
   return res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,ts)[0]);}
-function damageAt(j,t_h){return Math.min(1,t_h/j.life);}
-function sustainable(rk,ak,ambient){
-  const okT=p=>evaluate(rk,ak,p,ambient).joints.every(j=>!j.overT && j.cubic<=j.act.rated_torque*1.15);
-  const okQ=p=>evaluate(rk,ak,p,ambient).joints.every(j=>!j.overQ);
+function damageAt(j,t_min){return Math.min(1,(t_min/60)/j.life);}
+function sustainable(rk,ak,ambient,k){
+  const okT=p=>evaluate(rk,ak,p,ambient,k).joints.every(j=>!j.overT && j.cubic<=j.act.rated_torque*1.15);
+  const okQ=p=>evaluate(rk,ak,p,ambient,k).joints.every(j=>!j.overQ);
   const bis=ok=>{if(!ok(0.01))return 0;let lo=0,hi=120;
     for(let i=0;i<22;i++){const mid=(lo+hi)/2; if(ok(mid))lo=mid;else hi=mid;}return lo;};
   return [bis(okT),bis(okQ)];
@@ -268,7 +274,7 @@ function surrogate(rk,ak,payload,ambient,t_h){
   return h;
 }
 
-/* ---------------- formatting ---------------- */
+/* ------------- formatting ------------- */
 function fmtDur(h){if(h<1/60)return (h*3600).toFixed(0)+' s';
   if(h<1)return (h*60).toFixed(0)+' min';
   if(h<48)return h.toFixed(1)+' h';
@@ -276,6 +282,7 @@ function fmtDur(h){if(h<1/60)return (h*3600).toFixed(0)+' s';
   if(h<8760*2)return (h/730.5).toFixed(1)+' mo';
   return (h/8760).toFixed(1)+' y';}
 function fmtLife(h){return !isFinite(h)?'—':fmtDur(h);}
+function fmtMin(m){return m<1?(m*60).toFixed(0)+' s':m.toFixed(1)+' min';}
 function tempColor(T,crit,amb){
   const stops=[[0,'#3987e5'],[0.45,'#199e70'],[0.7,'#c98500'],[0.88,'#ec835a'],[1,'#d03b3b']];
   const x=Math.max(0,Math.min(1,(T-amb)/(crit-amb)));
@@ -284,11 +291,12 @@ function tempColor(T,crit,amb){
     const p=h=>parseInt(h,16), c=(a,b)=>Math.round(p(a)+f*(p(b)-p(a)));
     return `rgb(${c(c0.slice(1,3),c1.slice(1,3))},${c(c0.slice(3,5),c1.slice(3,5))},${c(c0.slice(5,7),c1.slice(5,7))})`;}
   return '#d03b3b';}
-const T_MIN_H=1/60, T_MAX_H=87600;
-function sliderToTime(v){return T_MIN_H*Math.pow(T_MAX_H/T_MIN_H,v/1000);}
-function timeToSlider(h){return 1000*Math.log(h/T_MIN_H)/Math.log(T_MAX_H/T_MIN_H);}
+function supplyCurrent(R,totalW){
+  if(R.power.kind==='battery')return totalW/R.power.V_bus;
+  return totalW/(Math.sqrt(3)*R.power.V_bus*(R.power.pf||0.85));
+}
 
-/* ---------------- controls ---------------- */
+/* ------------- controls ------------- */
 function seg(el,items,cur,cb){el.innerHTML='';
   for(const[k,label]of items){const b=document.createElement('button');
     b.textContent=label;if(k===cur)b.classList.add('on');
@@ -296,11 +304,14 @@ function seg(el,items,cur,cb){el.innerHTML='';
 function refreshControls(){
   seg($('#robotPick'),[['unitree_g1','Unitree G1'],['agibot_x2','AgiBot X2'],['fanuc_m10id12','FANUC M-10iD/12']],S.robot,k=>{S.robot=k;update();});
   seg($('#segTask'),Object.entries(D.actions).map(([k,a])=>[k,a.label.split(' (')[0]]),S.action,k=>{S.action=k;update();});
-  seg($('#segAmb'),AMBIENTS.map(a=>[String(a),a+' °C']),String(S.ambient),k=>{S.ambient=+k;update();});
 }
 
-/* ---------------- scope drawing ---------------- */
+/* ------------- scope drawing ------------- */
 let animFrame=0, jointHits=[];
+const COSMETIC={unitree_g1:{head:9,torsoW:9,shW:0.335,hipScale:2.2,legW:6.5},
+                agibot_x2:{head:12,torsoW:12,shW:0.295,hipScale:1.55,legW:8}};
+function segLerp(a,b,f){return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f];}
+
 function drawScope(){
   const cv=$('#scope'),wrap=cv.parentElement;
   const W=wrap.clientWidth,H=wrap.clientHeight;
@@ -309,106 +320,133 @@ function drawScope(){
   ctx.clearRect(0,0,W,H);
   const R=D.robots[S.robot], dy=R.duty[S.action];
   const n=dy.t.length, fi=animFrame%n;
-  const temps=CACHE?tempsAt(CACHE,S.t_h):null;
+  const temps=CACHE?tempsAt(CACHE,S.t_min):null;
+  const MONO=getComputedStyle(document.body).getPropertyValue('--mono');
   jointHits=[];
-  ctx.fillStyle='#7d868f';ctx.font='11px '+getComputedStyle(document.body).getPropertyValue('--mono');
-  ctx.textAlign='right';
-  ctx.fillText(R.name+' · cycle '+dy.cycle_s.toFixed(1)+' s · '+(dy.loaded[fi]?'carrying':'empty-handed'),W-12,H-14);
-  ctx.textAlign='left';
   const dotR=(ji,x,y,r)=>{
     const act=R.act[R.joints[ji]];
     const T=temps?temps[ji][0]:S.ambient;
     ctx.beginPath();ctx.arc(x,y,r,0,7);
     ctx.fillStyle=tempColor(T,act.T_crit,S.ambient);ctx.fill();
-    const dmg=CACHE?damageAt(CACHE.joints[ji],S.t_h):0;
+    const dmg=CACHE?damageAt(CACHE.joints[ji],S.t_min):0;
     ctx.lineWidth=1.4;ctx.strokeStyle=dmg>=1?'#e05555':'rgba(255,255,255,.3)';ctx.stroke();
-    if(dmg>=1){ctx.strokeStyle='#e05555';ctx.beginPath();
-      ctx.moveTo(x-r*0.7,y-r*0.7);ctx.lineTo(x+r*0.7,y+r*0.7);
-      ctx.moveTo(x+r*0.7,y-r*0.7);ctx.lineTo(x-r*0.7,y+r*0.7);ctx.stroke();}
     jointHits.push({x,y,r:r+4,ji,T});
   };
-  const bone=(x1,y1,x2,y2,w)=>{ctx.strokeStyle='#484f56';ctx.lineWidth=w;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
+  const bone=(p1,p2,w)=>{ctx.strokeStyle='#484f56';ctx.lineWidth=w;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(...p1);ctx.lineTo(...p2);ctx.stroke();};
+  const payloadBox=(cx,cy,kg,carrying)=>{
+    if(!carrying||kg<=0)return;
+    const s=8+9*Math.cbrt(Math.max(kg,0.05));
+    ctx.fillStyle='#7a6f5d';ctx.fillRect(cx-s/2,cy-s/2,s,s);
+    ctx.strokeStyle='#2c2c2a';ctx.strokeRect(cx-s/2,cy-s/2,s,s);
+    ctx.fillStyle='#d8d2c6';ctx.font='10px '+MONO;
+    ctx.textAlign='center';ctx.fillText(kg.toFixed(kg<1?2:1)+' kg',cx,cy-s/2-5);ctx.textAlign='left';
+  };
+  const props=(oy,sc,ox)=>{
+    ctx.strokeStyle='#2f3439';ctx.lineWidth=1.5;
+    if(S.action==='carton_pick_place'){
+      const y=oy-0.55*sc;ctx.beginPath();ctx.moveTo(ox+0.55*sc,y);ctx.lineTo(W-14,y);ctx.stroke();
+      for(let x=ox+0.6*sc;x<W-20;x+=18){ctx.beginPath();ctx.arc(x,y+6,4,0,7);ctx.stroke();}
+    }else if(S.action==='belt_transfer'){
+      const y=oy-0.62*sc;
+      ctx.beginPath();ctx.moveTo(ox+0.5*sc,y);ctx.lineTo(W-14,y);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(14,y);ctx.lineTo(ox-0.5*sc,y);ctx.stroke();
+      for(let x=ox+0.55*sc;x<W-20;x+=18){ctx.beginPath();ctx.arc(x,y+6,4,0,7);ctx.stroke();}
+      for(let x=ox-0.55*sc;x>20;x-=18){ctx.beginPath();ctx.arc(x,y+6,4,0,7);ctx.stroke();}
+    }else{
+      const bx=ox+0.62*sc;let y=oy;
+      for(let r=0;r<3;r++){const wdt=0.34*sc-r*8;ctx.strokeRect(bx,y-14,wdt,12);y-=16;}
+    }
+  };
+  ctx.fillStyle='#7d868f';ctx.font='11px '+MONO;ctx.textAlign='right';
+  ctx.fillText(R.name+' · '+D.actions[S.action].label.split(' (')[0].toLowerCase()+' · cycle '+dy.cycle_s.toFixed(1)+' s',W-12,20);
+  ctx.textAlign='left';
 
   if(R.kind==='humanoid'){
+    const cos=COSMETIC[S.robot];
     const P=dy.pose, cr=P.crouch[fi], lift=P.lift[fi], waist=P.waist[fi], sway=P.sway[fi];
-    const g=R.geom;
-    const legLen=(g.thigh+g.shin);
-    const stand=legLen*Math.cos(0.28*cr*2.2);        // pelvis height vs crouch
+    const g=R.geom, jidx={};R.joints.forEach((j,i)=>jidx[j]=i);
+    const legLen=g.thigh+g.shin;
+    const stand=legLen*Math.cos(0.28*cr*2.2);
     const total=legLen+g.torso+0.18;
     const sc=Math.min(W,H)*0.70/total, ox=W*0.5+sway*10, oy=H*0.90;
     const X=(x,y)=>[ox+x*sc, oy-y*sc];
-    const hipW=g.hip_width*2.4;                       // exaggerate for legibility
-    const pelvis=[0, stand];
-    const feet=[[-hipW*0.8,0],[hipW*0.8,0]];
-    // knees bow outward with crouch (front view)
-    const jidx=name=>R.joints.indexOf(name);
-    for(const [k,side] of [[0,'left'],[1,'right']]){
-      const sgn=k===0?-1:1;
-      const hip=[sgn*hipW/2, stand];
-      const knee=[sgn*(hipW/2+ (0.10+0.5*cr)*0.35), stand*0.5];
-      const foot=feet[k];
-      bone(...X(...hip),...X(...knee),7); bone(...X(...knee),...X(...foot),6);
-      bone(...X(foot[0]-0.05,foot[1]),...X(foot[0]+0.07,foot[1]),4);
-      // joint clusters
-      dotR(jidx(side+'_hip_pitch'),...X(hip[0],hip[1]),7);
-      dotR(jidx(side+'_hip_roll'),...X(hip[0]+sgn*0.035,hip[1]+0.03),4.5);
-      dotR(jidx(side+'_hip_yaw'),...X(hip[0],hip[1]+0.065),4.5);
-      dotR(jidx(side+'_knee'),...X(...knee),6.5);
-      dotR(jidx(side+'_ankle_pitch'),...X(...foot),5.5);
-      dotR(jidx(side+'_ankle_roll'),...X(foot[0]+sgn*0.05,foot[1]+0.008),4);
+    const hipW=g.hip_width*cos.hipScale;
+    props(oy,sc,ox);
+    ctx.strokeStyle='#2f3439';ctx.beginPath();ctx.moveTo(W*0.08,oy+2);ctx.lineTo(W*0.92,oy+2);ctx.stroke();
+    const hips={},knees={},feet={};
+    for(const [ki,side] of [[0,'left'],[1,'right']]){
+      const sgn=ki===0?-1:1;
+      hips[side]=[sgn*hipW/2, stand];
+      knees[side]=[sgn*(hipW/2+(0.08+0.45*cr)*0.35), stand*0.5];
+      feet[side]=[sgn*hipW*0.8,0];
+      bone(X(...hips[side]),X(...knees[side]),cos.legW);
+      bone(X(...knees[side]),X(...feet[side]),cos.legW-1);
+      bone(X(feet[side][0]-0.05,0),X(feet[side][0]+0.07,0),4);
     }
-    bone(...X(-hipW/2,stand),...X(hipW/2,stand),8);   // pelvis bar
-    // torso with waist yaw shown as shoulder-line shear
-    const shY=stand+g.torso;
-    const shear=Math.sin(waist)*0.10;
-    bone(...X(0,stand),...X(shear*0.5,shY),9);
-    dotR(jidx('waist_yaw'),...X(0,stand+0.04),6);
-    const shW=0.34;
-    const shL=[-shW/2+shear, shY], shR=[shW/2+shear*1.6, shY];
-    bone(...X(...shL),...X(...shR),7);
-    // head
+    bone(X(-hipW/2,stand),X(hipW/2,stand),cos.torsoW-1);
+    const shY=stand+g.torso, shear=Math.sin(waist)*0.10;
+    const neck=[shear*0.5,shY], pelvisC=[0,stand];
+    bone(X(...pelvisC),X(...neck),cos.torsoW);
+    const shW=cos.shW;
+    const shL=[-shW/2+shear,shY], shR=[shW/2+shear*1.6,shY];
+    bone(X(...shL),X(...shR),cos.torsoW-2);
     const hd=X(shear*0.8,shY+0.10);
-    ctx.beginPath();ctx.arc(hd[0],hd[1],10,0,7);ctx.fillStyle='#5a626b';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1.2;ctx.stroke();
-    // arms: lift raises hands from thigh level toward chest; carrying box between hands
-    for(const [k,side,sh] of [[0,'left',shL],[1,'right',shR]]){
-      const sgn=k===0?-1:1;
+    ctx.beginPath();ctx.arc(hd[0],hd[1],cos.head,0,7);ctx.fillStyle='#5a626b';ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1.2;ctx.stroke();
+    const arms={};
+    for(const [ki,side,sh] of [[0,'left',shL],[1,'right',shR]]){
+      const sgn=ki===0?-1:1;
       const el=[sh[0]+sgn*0.10, sh[1]-g.upper_arm*Math.cos(lift*0.8)];
-      const hand=[el[0]+sgn*0.02+ -0*(0), el[1]-g.forearm_hand*Math.cos(lift*0.8+0.5)+lift*0.06];
-      bone(...X(...sh),...X(...el),5.5); bone(...X(...el),...X(...hand),4.5);
-      dotR(jidx(side+'_shoulder_pitch'),...X(...sh),6);
-      dotR(jidx(side+'_shoulder_roll'),...X(sh[0]+sgn*0.045,sh[1]-0.03),4.5);
-      dotR(jidx(side+'_shoulder_yaw'),...X(sh[0]+sgn*0.02,sh[1]-0.075),4);
-      dotR(jidx(side+'_elbow'),...X(...el),5);
-      dotR(jidx(side+'_wrist_roll'),...X(...hand),4.5);
-      if(k===1&&dy.loaded[fi]){
-        const hl=X(hand[0]-0.30,hand[1]), c=X(...hand);
-        ctx.fillStyle='#6d6d68';ctx.fillRect(hl[0],hl[1]-8,c[0]-hl[0],18);
-        ctx.strokeStyle='#2c2c2a';ctx.strokeRect(hl[0],hl[1]-8,c[0]-hl[0],18);}
+      const hand=[el[0]+sgn*0.02, el[1]-g.forearm_hand*Math.cos(lift*0.8+0.5)+lift*0.06];
+      bone(X(...sh),X(...el),5.5);bone(X(...el),X(...hand),4.5);
+      arms[side]={sh,el,hand};
     }
-    ctx.strokeStyle='#2f3439';ctx.beginPath();ctx.moveTo(W*0.1,oy+2);ctx.lineTo(W*0.9,oy+2);ctx.stroke();
+    const hm=segLerp(X(...arms.left.hand),X(...arms.right.hand),0.5);
+    payloadBox(hm[0],hm[1]+4,CACHE?CACHE.m:0,dy.loaded[fi]);
+    // motor dots exactly where the URDF puts each module, riding the skeleton
+    const segPts={torso:[pelvisC,neck]};
+    for(const side of ['left','right']){
+      segPts[side+'_thigh']=[hips[side],knees[side]];
+      segPts[side+'_shin']=[knees[side],feet[side]];
+      segPts[side+'_upperarm']=[arms[side].sh,arms[side].el];
+      segPts[side+'_forearm']=[arms[side].el,arms[side].hand];
+    }
+    R.joints.forEach((jn,ji)=>{
+      const l=R.layout&&R.layout[jn]; if(!l)return;
+      const side=jn.startsWith('left')?'left':jn.startsWith('right')?'right':'';
+      const key=side?side+'_'+l.seg:l.seg;
+      const sp=segPts[key]; if(!sp)return;
+      let p=segLerp(sp[0],sp[1],Math.min(l.frac,1));
+      if(l.off)p=[p[0]+(side==='left'?-1:1)*l.off, p[1]];
+      const px=X(...p);
+      const big=(l.frac===0||l.frac>=1);
+      dotR(ji,px[0],px[1],big?6.5:5);
+    });
   }else{
     const g=R.geom;
     const a2=dy.a2[fi],a3=dy.a3[fi],a5=dy.a5[fi];
     const reach=g.reach+(g.base_h||0);
-    const sc=Math.min(W,H)*0.66/reach, ox=W*0.42, oy=H*0.82;
+    const sc=Math.min(W,H)*0.62/reach, ox=W*0.40, oy=H*0.84;
     const Pt=(x,y)=>[ox+x*sc,oy-y*sc];
+    props(oy,sc*1.2,ox);
     const sh=[g.sh_off||0,g.base_h];
     const el=[sh[0]+g.L2*Math.cos(a2), sh[1]+g.L2*Math.sin(a2)];
     const wr=[el[0]+g.L3*Math.cos(a3), el[1]+g.L3*Math.sin(a3)];
     const rl=[wr[0]+g.L5*Math.cos(a5), wr[1]+g.L5*Math.sin(a5)];
     const tip=[rl[0]+g.Lg*Math.cos(a5), rl[1]+g.Lg*Math.sin(a5)];
     ctx.strokeStyle='#2f3439';ctx.lineWidth=1;ctx.beginPath();
-    ctx.moveTo(...Pt(-reach*0.5,0));ctx.lineTo(...Pt(reach*0.8,0));ctx.stroke();
-    bone(...Pt(0,0),...Pt(0,g.base_h),10); bone(...Pt(0,g.base_h),...Pt(...sh),8);
-    bone(...Pt(...sh),...Pt(...el),7); bone(...Pt(...el),...Pt(...wr),5.5);
-    bone(...Pt(...wr),...Pt(...rl),4); bone(...Pt(...rl),...Pt(...tip),3);
-    const pos=[[0,g.base_h],sh,el,wr,rl,tip], rad=[8.5,8,7,6.5,6,5.5];
-    R.joints.forEach((jn,ji)=>dotR(ji,...Pt(...pos[ji]),rad[ji]));
-    if(dy.loaded[fi]){const [x,y]=Pt(...tip);ctx.fillStyle='#6d6d68';
-      ctx.fillRect(x-7,y+2,14,12);ctx.strokeStyle='#2c2c2a';ctx.strokeRect(x-7,y+2,14,12);}
-    // labels (6 joints: label all)
-    ctx.fillStyle='#8a929a';ctx.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono');
+    ctx.moveTo(...Pt(-reach*0.5,0));ctx.lineTo(...Pt(reach*0.85,0));ctx.stroke();
+    bone(Pt(0,0),Pt(0,g.base_h),10);bone(Pt(0,g.base_h),Pt(...sh),8);
+    bone(Pt(...sh),Pt(...el),7);bone(Pt(...el),Pt(...wr),5.5);
+    bone(Pt(...wr),Pt(...rl),4);bone(Pt(...rl),Pt(...tip),3);
+    // motor positions per the URDF joint frames: J4's motor sits at the
+    // FOREARM ROOT, 0.20 m past the elbow — not out at the wrist
+    const j4=segLerp(el,wr,0.24);
+    const pos=[[0,g.base_h],sh,el,j4,wr,tip], rad=[8.5,8,7,6.5,6,5.5];
+    R.joints.forEach((jn,ji)=>{const p=Pt(...pos[ji]);dotR(ji,p[0],p[1],rad[ji]);});
+    payloadBox(...Pt(tip[0],tip[1]-0.07),CACHE?CACHE.m:0,dy.loaded[fi]);
+    ctx.fillStyle='#8a929a';ctx.font='10px '+MONO;
     R.joints.forEach((jn,ji)=>{const [x,y]=Pt(...pos[ji]);ctx.fillText(jn,x+rad[ji]+4,y+3);});
   }
 }
@@ -418,47 +456,42 @@ $('#scope').addEventListener('mousemove',e=>{
   const hit=jointHits.find(h=>(h.x-mx)**2+(h.y-my)**2<=h.r*h.r);
   const tt=$('#tooltip');
   if(!hit||!CACHE){tt.style.display='none';return;}
-  const j=CACHE.joints[hit.ji];
+  const j=CACHE.joints[hit.ji], mo=D.robots[S.robot].motors[j.jn];
   tt.style.display='block';tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY+10)+'px';
-  tt.innerHTML=`<b>${j.jn}</b><br>winding ${hit.T.toFixed(1)} °C · τ rms ${j.rms.toFixed(1)} N·m<br>`+
-    `median life ${fmtLife(j.wb.med)} · first: ${j.first}<br>damage ${(damageAt(j,S.t_h)*100).toFixed(1)}%`;
+  tt.innerHTML=`<b>${j.jn}</b><br><span style="color:#667080">${mo.loc}</span><br>winding ${hit.T.toFixed(1)} °C · τ rms ${j.rms.toFixed(1)} N·m<br>heat ${(j.Pw+j.Pc).toFixed(1)} W · median life ${fmtLife(j.wb.med)}`;
 });
 $('#scope').addEventListener('mouseleave',()=>{$('#tooltip').style.display='none';});
 
-/* ---------------- charts ---------------- */
+/* ------------- charts ------------- */
 function chartCanvas(id,hCss){const c=document.getElementById(id);
   const w=c.parentElement.clientWidth-2;c.style.height=hCss+'px';
   c.width=w*devicePixelRatio;c.height=hCss*devicePixelRatio;
   const ctx=c.getContext('2d');ctx.scale(devicePixelRatio,devicePixelRatio);
   return [ctx,w,hCss];}
-
-function hotSeries(res){ // top 6 hottest joints, in fixed joint order for stable colors
+function hotSeries(res){
   const idx=[...res.joints.keys()].sort((a,b)=>res.joints[b].Twss-res.joints[a].Twss).slice(0,6);
-  idx.sort((a,b)=>a-b);
-  return idx;
-}
+  idx.sort((a,b)=>a-b);return idx;}
+
 function drawHeatChart(){
   if(!document.getElementById('heatChart'))return;
   const [ctx,W,H]=chartCanvas('heatChart',290);
-  const res=CACHE, R=D.robots[S.robot];
+  const res=CACHE;
   const sel=hotSeries(res);
   const L=48,Rr=14,T=12,B=26, pw=W-L-Rr, ph=H-T-B;
-  const tmin=T_MIN_H,tmax=T_MAX_H;
-  const ts=[];for(let i=0;i<130;i++)ts.push(tmin*Math.pow(tmax/tmin,i/129));
+  const ts=[];for(let i=0;i<=120;i++)ts.push(i/120*60);
   const series=sel.map(ji=>{const j=res.joints[ji];
-    return transient(j.act,j.Pw,j.Pc,res.ambient,ts.map(t=>t*3600)).map(x=>x[0]);});
+    return transient(j.act,j.Pw,j.Pc,res.ambient,ts.map(t=>t*60)).map(x=>x[0]);});
   const crit=Math.max(...sel.map(ji=>res.joints[ji].act.T_crit));
   let ymax=crit+12;for(const s of series)for(const v of s)ymax=Math.max(ymax,Math.min(v,crit*1.5)+8);
   const ymin=Math.min(S.ambient-4,20);
-  const X=t=>L+pw*Math.log(t/tmin)/Math.log(tmax/tmin);
-  const Y=v=>T+ph*(1-(v-ymin)/(ymax-ymin));
+  const X=t=>L+pw*t/60, Y=v=>T+ph*(1-(v-ymin)/(ymax-ymin));
   ctx.font='10px system-ui';ctx.fillStyle='#8a929a';ctx.textAlign='right';
   for(let v=Math.ceil(ymin/25)*25;v<=ymax;v+=25){ctx.strokeStyle='#eef0f3';ctx.beginPath();
     ctx.moveTo(L,Y(v));ctx.lineTo(W-Rr,Y(v));ctx.stroke();ctx.fillText(v+'°',L-5,Y(v)+3);}
   ctx.textAlign='center';
-  for(const[tv,lab]of [[1/60,'1 min'],[0.5,'30 min'],[8,'8 h'],[168,'1 wk'],[720,'1 mo'],[8760,'1 y'],[87600,'10 y']]){
-    ctx.strokeStyle='#eef0f3';ctx.beginPath();ctx.moveTo(X(tv),T);ctx.lineTo(X(tv),H-B);ctx.stroke();
-    ctx.fillText(lab,X(tv),H-B+13);}
+  for(let tv=0;tv<=60;tv+=10){ctx.strokeStyle='#eef0f3';ctx.beginPath();ctx.moveTo(X(tv),T);ctx.lineTo(X(tv),H-B);ctx.stroke();
+    ctx.fillText(tv,X(tv),H-B+13);}
+  ctx.fillText('minutes',X(30),H-2);
   const warn=res.joints[sel[0]].act.T_warn;
   ctx.setLineDash([5,4]);
   ctx.strokeStyle='#d9a300';ctx.beginPath();ctx.moveTo(L,Y(warn));ctx.lineTo(W-Rr,Y(warn));ctx.stroke();
@@ -466,23 +499,22 @@ function drawHeatChart(){
   ctx.setLineDash([]);
   series.forEach((s,si)=>{ctx.strokeStyle=SERIES[si];ctx.lineWidth=2;ctx.beginPath();
     s.forEach((v,i)=>{const y=Y(Math.min(v,ymax));i?ctx.lineTo(X(ts[i]),y):ctx.moveTo(X(ts[i]),y);});ctx.stroke();});
-  // selective direct labels: 3 hottest, de-collided vertically
-  const hot3=[...series.keys()].sort((a,b)=>series[b][129]-series[a][129]).slice(0,3);
-  const labs=hot3.map(si=>({si,y:Y(Math.min(series[si][129],ymax))-4})).sort((a,b)=>a.y-b.y);
+  const hot3=[...series.keys()].sort((a,b)=>series[b][120]-series[a][120]).slice(0,3);
+  const labs=hot3.map(si=>({si,y:Y(Math.min(series[si][120],ymax))-4})).sort((a,b)=>a.y-b.y);
   for(let i=1;i<labs.length;i++)if(labs[i].y-labs[i-1].y<11)labs[i].y=labs[i-1].y+11;
   ctx.textAlign='right';ctx.font='10px system-ui';
   for(const l of labs){ctx.fillStyle=SERIES[l.si];
     ctx.fillText(res.joints[sel[l.si]].jn,W-Rr-2,l.y);}
   ctx.strokeStyle='rgba(26,29,33,.4)';ctx.setLineDash([2,3]);ctx.beginPath();
-  ctx.moveTo(X(S.t_h),T);ctx.lineTo(X(S.t_h),H-B);ctx.stroke();ctx.setLineDash([]);
+  ctx.moveTo(X(S.t_min),T);ctx.lineTo(X(S.t_min),H-B);ctx.stroke();ctx.setLineDash([]);
   const cv=document.getElementById('heatChart');
   cv.onmousemove=e=>{const r=cv.getBoundingClientRect();const mx=e.clientX-r.left;
     if(mx<L||mx>W-Rr){$('#tooltip').style.display='none';return;}
-    const t=tmin*Math.pow(tmax/tmin,(mx-L)/pw);
+    const t=(mx-L)/pw*60;
     const tt=$('#tooltip');tt.style.display='block';
     tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY+10)+'px';
-    tt.innerHTML='<b>'+fmtDur(t)+'</b><br>'+sel.map((ji,si)=>{const j=res.joints[ji];
-      const Tw=transient(j.act,j.Pw,j.Pc,res.ambient,[t*3600])[0][0];
+    tt.innerHTML='<b>'+fmtMin(t)+'</b><br>'+sel.map((ji,si)=>{const j=res.joints[ji];
+      const Tw=transient(j.act,j.Pw,j.Pc,res.ambient,[t*60])[0][0];
       return `<span style="color:${SERIES[si]}">●</span> ${j.jn} ${Tw.toFixed(1)} °C`;}).join('<br>');};
   cv.onmouseleave=()=>{$('#tooltip').style.display='none';};
   const lg=document.getElementById('heatLegend');
@@ -510,8 +542,6 @@ function drawLifeChart(){
     ctx.fillStyle=col+'44';
     ctx.fillRect(X(j.wb.p10),y,Math.max(2,X(j.wb.eta)-X(j.wb.p10)),bh);
     ctx.fillStyle=col;ctx.fillRect(X(j.wb.med)-1.5,y-1,3,bh+2);
-    if(S.t_h>1){ctx.strokeStyle='rgba(26,29,33,.45)';ctx.setLineDash([2,2]);
-      ctx.beginPath();ctx.moveTo(X(S.t_h),y-1);ctx.lineTo(X(S.t_h),y+bh+1);ctx.stroke();ctx.setLineDash([]);}
   });
   const cv=document.getElementById('lifeChart');
   cv.onmousemove=e=>{const r=cv.getBoundingClientRect();const my=e.clientY-r.top;
@@ -524,62 +554,82 @@ function drawLifeChart(){
   cv.onmouseleave=()=>{$('#tooltip').style.display='none';};
 }
 
-/* ---------------- tabs ---------------- */
-const TABS=['Joints','Heat','Failure','Data','Model','Specs'];
+/* ------------- tabs ------------- */
+const TABS=['Joints','Motors','Heat','Failure','Data','Model','Specs'];
 function renderTabs(){const el=$('#tabs');el.innerHTML='';
   for(const t of TABS){const b=document.createElement('button');b.textContent=t;
     if(t===S.tab)b.classList.add('on');b.onclick=()=>{S.tab=t;renderTabs();renderTab();};el.appendChild(b);}}
 
-function statusChip(j,t_h){
-  const d=damageAt(j,t_h);
+function statusChip(j,t_min){
+  const d=damageAt(j,t_min);
   if(d>=1)return `<span class="chip dead">dead · ${j.first}</span>`;
   if(j.overQ)return '<span class="chip trip">over torque</span>';
   if(j.overT)return `<span class="chip trip">trips ${j.trip?fmtDur(j.trip):''}</span>`;
   if(d>=0.7)return '<span class="chip warn">wear warning</span>';
   return '<span class="chip ok">ok</span>';}
 
-function jointRows(res,temps){
-  const R=D.robots[S.robot];
-  const groups={};
+function jointGroups(res){
+  const R=D.robots[S.robot], groups={};
   if(R.kind==='humanoid'){
     const order=[['Legs',n=>/hip|knee|ankle/.test(n)],['Waist',n=>/waist/.test(n)],['Arms',n=>/shoulder|elbow|wrist/.test(n)]];
     for(const [gn,pred] of order)groups[gn]=res.joints.map((j,ji)=>[j,ji]).filter(([j])=>pred(j.jn));
   }else groups['Axes']=res.joints.map((j,ji)=>[j,ji]);
-  const sel=hotSeries(res);
-  let html=`<table><tr><th>Joint</th><th>Winding</th><th>τ rms / cont.</th><th>Load</th><th>Damage</th><th>Median life</th><th>First mode</th><th>State</th></tr>`;
-  for(const [gn,rows] of Object.entries(groups)){
-    if(Object.keys(groups).length>1)html+=`<tr class="grouphead"><td colspan="8">${gn}</td></tr>`;
-    for(const [j,ji] of rows){
-      const d=damageAt(j,S.t_h);
-      const si=sel.indexOf(ji);
-      const col=si>=0?SERIES[si]:'#9aa4ad';
-      const loadPct=Math.min(1.6,j.rms/j.act.rated_torque);
-      html+=`<tr><td><span class="dot" style="background:${col}"></span>${j.jn}</td>
-        <td>${temps[ji][0].toFixed(1)} °C</td>
-        <td>${j.rms.toFixed(1)} / ${j.act.rated_torque.toFixed(1)} N·m</td>
-        <td><span class="minibar"><i style="width:${Math.min(100,loadPct*62.5)}%;background:${loadPct>1?'var(--serious)':'var(--accent)'}"></i></span></td>
-        <td><span class="minibar"><i style="width:${(d*100).toFixed(0)}%;background:${d>=1?'var(--critical)':d>=0.7?'#d9a300':col}"></i></span> ${(d*100).toFixed(0)}%</td>
-        <td>${fmtLife(j.wb.med)}</td><td>${j.first}</td><td>${statusChip(j,S.t_h)}</td></tr>`;
-    }
-  }
-  return html+'</table>';
+  return groups;
 }
 
 function renderTab(){
   const res=CACHE,R=D.robots[S.robot],el=$('#tabbody');
-  const temps=tempsAt(res,S.t_h);
+  const temps=tempsAt(res,S.t_min);
+  const sel=hotSeries(res);
   if(S.tab==='Joints'){
     const worst=res.joints.reduce((a,b)=>a.life<b.life?a:b);
-    el.innerHTML=`<div class="note">Every actuator is covered — ${res.joints.length} joints, each with winding + case thermal nodes, gearbox, bearings and encoder wear models. First predicted failure at this duty: <b>${worst.jn}</b> (${worst.first}), median <b>${fmtLife(worst.wb.med)}</b> of continuous work. A joint is dead when any damage mode reaches 100% — backlash or seizure in the gears, bearing grinding, winding burnout.</div>`
-      +jointRows(res,temps);
+    const groups=jointGroups(res);
+    let html=`<div class="note">All ${res.joints.length} load-bearing actuators are modeled. First predicted failure at this duty: <b>${worst.jn}</b> (${worst.first}), median <b>${fmtLife(worst.wb.med)}</b> of continuous work.</div>
+      <table><tr><th>Joint</th><th>Winding</th><th>τ rms / cont.</th><th>Load</th><th>Heat, W</th><th>Median life</th><th>First mode</th><th>State</th></tr>`;
+    for(const [gn,rows] of Object.entries(groups)){
+      if(Object.keys(groups).length>1)html+=`<tr class="grouphead"><td colspan="8">${gn}</td></tr>`;
+      for(const [j,ji] of rows){
+        const si=sel.indexOf(ji), col=si>=0?SERIES[si]:'#9aa4ad';
+        const loadPct=Math.min(1.6,j.rms/j.act.rated_torque);
+        html+=`<tr><td><span class="dot" style="background:${col}"></span>${j.jn}</td>
+          <td>${temps[ji][0].toFixed(1)} °C</td>
+          <td>${j.rms.toFixed(1)} / ${j.act.rated_torque.toFixed(1)} N·m</td>
+          <td><span class="minibar"><i style="width:${Math.min(100,loadPct*62.5)}%;background:${loadPct>1?'var(--serious)':'var(--accent)'}"></i></span></td>
+          <td>${(j.Pw+j.Pc).toFixed(1)}</td>
+          <td>${fmtLife(j.wb.med)}</td><td>${j.first}</td><td>${statusChip(j,S.t_min)}</td></tr>`;
+      }
+    }
+    el.innerHTML=html+'</table>';
+  }
+  if(S.tab==='Motors'){
+    const P=R.power;
+    const I=supplyCurrent(R,res.total);
+    const groups=jointGroups(res);
+    let html=`<h3>Power system</h3><div class="prov">${P.kind==='battery'
+      ?`Battery: <b>${P.Wh.toFixed(0)} Wh</b> pack at ~${P.V_bus.toFixed(0)} V (${P.note}). At this duty and current setting: draw <b>${res.total.toFixed(0)} W ≈ ${I.toFixed(1)} A</b> from the pack → estimated runtime <b>${(P.Wh/res.total).toFixed(1)} h</b>. Total joint heat output <b>${res.heat.toFixed(0)} W</b>.`
+      :`Mains: ${P.V_bus.toFixed(0)} V three-phase (${P.note}). At this duty and current setting: draw <b>${res.total.toFixed(0)} W ≈ ${I.toFixed(2)} A</b> line current. Total joint heat output <b>${res.heat.toFixed(0)} W</b>.`}</div>
+      <h3>Motor per joint — type and physical location</h3>
+      <table><tr><th>Joint</th><th style="text-align:left">Motor</th><th style="text-align:left">Location</th><th>τ cont / peak</th><th>I now, A</th><th>Heat, W</th><th>T limits</th></tr>`;
+    for(const [gn,rows] of Object.entries(groups)){
+      if(Object.keys(groups).length>1)html+=`<tr class="grouphead"><td colspan="7">${gn}</td></tr>`;
+      for(const [j,ji] of rows){
+        const mo=R.motors[j.jn];
+        const Ij=j.Pe/(P.kind==='battery'?P.V_bus:P.V_bus/Math.sqrt(3));
+        html+=`<tr><td>${j.jn}</td><td class="wrap">${mo.type}</td><td class="wrap">${mo.loc}</td>
+          <td>${j.act.rated_torque.toFixed(1)} / ${j.act.peak_torque.toFixed(0)} N·m</td>
+          <td>${Ij.toFixed(2)}</td><td>${(j.Pw+j.Pc).toFixed(1)}</td>
+          <td>${j.act.T_warn.toFixed(0)}/${j.act.T_crit.toFixed(0)} °C</td></tr>`;
+      }
+    }
+    el.innerHTML=html+`</table><div class="note">Locations come from the robots' own URDF chains (G1: official Unitree file; X2 legs: AgiBot's open-source X1; FANUC: URDF joint frames — J4's motor sits at the forearm root, 0.20 m past the elbow, not at the wrist). Per-joint current is bus-referred: I = P<sub>elec</sub> / V.</div>`;
   }
   if(S.tab==='Heat'){
-    el.innerHTML=`<h3>Winding temperature — six hottest joints, log time</h3>
+    el.innerHTML=`<h3>Winding temperature — six hottest joints, first 60 minutes</h3>
       <canvas id="heatChart" class="chart"></canvas><div class="legendrow" id="heatLegend"></div>
-      <div class="note">Dashed lines: ${res.joints[0].act.T_warn.toFixed(0)} °C warning and ${res.joints[0].act.T_crit.toFixed(0)} °C ${R.kind==='humanoid'?'thermal protection':'class-F alarm'}. The vertical dashed cursor is the elapsed-duty time. Cycle-average powers drive an exact two-exponential response; the duty cycle (${res.dy.cycle_s.toFixed(0)} s) is far shorter than the joint thermal time constants, which makes that valid.</div>
+      <div class="note">Dashed lines: ${res.joints[0].act.T_warn.toFixed(0)} °C warning and ${res.joints[0].act.T_crit.toFixed(0)} °C ${R.kind==='humanoid'?'thermal protection':'class-F alarm'}. The vertical cursor is the elapsed-duty time.</div>
       <h3>Heat per joint</h3><table><tr><th>Joint</th><th>P elec, W</th><th>P winding, W</th><th>P case, W</th><th>T winding steady, °C</th><th>T case steady, °C</th></tr>`+
       res.joints.map(j=>`<tr><td>${j.jn}</td><td>${j.Pe.toFixed(1)}</td><td>${j.Pw.toFixed(1)}</td><td>${j.Pc.toFixed(1)}</td><td>${j.Twss.toFixed(1)}</td><td>${j.Tcss.toFixed(1)}</td></tr>`).join('')+
-      `</table><div class="kv" style="margin-top:8px;max-width:70ch"><span class="k">Whole-robot electrical average (incl. ${R.kind==='humanoid'?'compute':'controller'} overhead ${R.overhead_W.toFixed(0)} W)</span><span><b>${res.total.toFixed(0)} W</b></span></div>`;
+      `</table><div class="kv" style="margin-top:8px;max-width:72ch"><span class="k">Whole-robot electrical (incl. ${R.kind==='humanoid'?'compute':'controller'} overhead ${R.overhead_W.toFixed(0)} W)</span><span><b>${res.total.toFixed(0)} W</b> · joint heat ${res.heat.toFixed(0)} W</span></div>`;
     drawHeatChart();
   }
   if(S.tab==='Failure'){
@@ -587,17 +637,17 @@ function renderTab(){
     const modes=Object.keys(res.joints[0].lives);
     el.innerHTML=`<h3>Time to failure per joint — 10% fail → median → 63% band (Weibull β = ${res.joints[0].act.fail.weibull_beta}, fitted on 17 measured run-to-failure bearings)</h3>
       <canvas id="lifeChart" class="chart"></canvas>
-      <div class="note"><b>First failure: ${worst.jn}</b> by ${worst.first}, median ${fmtLife(worst.wb.med)} at this duty. Identical units under identical load scattered 3–11× in life in the FEMTO measurements — the band is the honest answer, not a single date.</div>
+      <div class="note"><b>First failure: ${worst.jn}</b> by ${worst.first}, median ${fmtLife(worst.wb.med)} at this duty and current setting. Within a 60-minute session damage is fractions of a percent — these are the long-run lives this duty is buying.</div>
       <h3>Per-mode life at current duty and temperature</h3>
-      <table><tr><th>Joint</th>${modes.map(m=>`<th>${m}</th>`).join('')}<th>Combined</th><th>Damage now</th></tr>`+
-      res.joints.map(j=>`<tr><td>${j.jn}</td>${modes.map(m=>`<td>${j.lives[m]!==undefined?fmtLife(j.lives[m]):'—'}</td>`).join('')}<td><b>${fmtLife(j.life)}</b></td><td>${(damageAt(j,S.t_h)*100).toFixed(1)}%</td></tr>`).join('')+
+      <table><tr><th>Joint</th>${modes.map(m=>`<th>${m}</th>`).join('')}<th>Combined</th></tr>`+
+      res.joints.map(j=>`<tr><td>${j.jn}</td>${modes.map(m=>`<td>${j.lives[m]!==undefined?fmtLife(j.lives[m]):'—'}</td>`).join('')}<td><b>${fmtLife(j.life)}</b></td></tr>`).join('')+
       `</table>
-      <div class="note">Laws: ${R.kind==='humanoid'?'planetary gear T<sup>−3.3</sup> (ISO 6336-derived)':'RV cycloidal 6000 h·(N₀/Nₘ)·(T₀/Tₘ)<sup>10/3</sup> (Nabtesco) on J1–J3, strain-wave 7000 h·(Tr/Tav)³·(Nr/Nav) (Harmonic Drive) on the wrist'}; bearings ISO 281 cube law with speed term; winding IEC 60034 Arrhenius (halves per +10 K); grease life halves per +15 K above 70 °C. Torque enters as the catalog power-mean over the duty cycle, so peaks cost what the manufacturers say they cost.</div>`;
+      <div class="note">Laws: ${R.kind==='humanoid'?'planetary gear T<sup>−3.3</sup> (ISO 6336-derived)':'RV cycloidal 6000 h·(N₀/Nₘ)·(T₀/Tₘ)<sup>10/3</sup> (Nabtesco) on J1–J3, strain-wave 7000 h·(Tr/Tav)³·(Nr/Nav) (Harmonic Drive) on the wrist'}; bearings ISO 281; winding IEC 60034 Arrhenius; grease halves per +15 K over 70 °C. Drive current scales torque, so the ×${S.k.toFixed(2)} setting is priced into every life figure.</div>`;
     drawLifeChart();
   }
   if(S.tab==='Data'){
     el.innerHTML=`<div class="dlrow"><button id="dlJoints">Joint table (.csv)</button><button id="dlSeries">Temperature series (.csv)</button><button id="dlCycle">Cycle torques (.csv)</button></div>
-      <div class="note">Exports reflect the current setting: ${R.name}, ${D.actions[S.action].label.toLowerCase()}, ${S.payload.toFixed(1)} kg framing → ${res.m.toFixed(2)} kg on this robot, ${res.ambient} °C ambient, ${fmtDur(S.t_h)} elapsed.</div>
+      <div class="note">Exports reflect the current setting: ${R.name}, ${D.actions[S.action].label.toLowerCase()}, ${S.payload.toFixed(1)} kg framing → ${res.m.toFixed(2)} kg on this robot, drive current ×${S.k.toFixed(2)}, ${res.ambient} °C ambient, ${fmtMin(S.t_min)} elapsed.</div>
       <h3>Cycle torque and speed</h3>
       <table><tr><th>Joint</th><th>τ rms, N·m</th><th>τ peak, N·m</th><th>τ power-mean, N·m</th><th>Continuous rating, N·m</th><th>Peak limit, N·m</th><th>ω mean, rad/s</th></tr>`+
       res.joints.map(j=>{let wm=0;for(const x of j.w)wm+=Math.abs(x);wm/=j.w.length;
@@ -605,13 +655,13 @@ function renderTab(){
     const dl=(text,name)=>{const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();};
     $('#dlJoints').onclick=()=>{
-      let csv='joint,P_elec_W,P_winding_W,P_case_W,T_winding_now_C,T_winding_steady_C,tau_rms_Nm,tau_peak_Nm,life_p10_h,life_median_h,first_mode,damage_now\n';
-      res.joints.forEach((j,ji)=>{csv+=`${j.jn},${j.Pe.toFixed(2)},${j.Pw.toFixed(2)},${j.Pc.toFixed(2)},${temps[ji][0].toFixed(2)},${j.Twss.toFixed(2)},${j.rms.toFixed(3)},${j.peak.toFixed(3)},${j.wb.p10.toFixed(0)},${j.wb.med.toFixed(0)},${j.first},${damageAt(j,S.t_h).toFixed(4)}\n`;});
+      let csv='joint,P_elec_W,P_winding_W,P_case_W,T_winding_now_C,T_winding_steady_C,tau_rms_Nm,tau_peak_Nm,life_p10_h,life_median_h,first_mode\n';
+      res.joints.forEach((j,ji)=>{csv+=`${j.jn},${j.Pe.toFixed(2)},${j.Pw.toFixed(2)},${j.Pc.toFixed(2)},${temps[ji][0].toFixed(2)},${j.Twss.toFixed(2)},${j.rms.toFixed(3)},${j.peak.toFixed(3)},${j.wb.p10.toFixed(0)},${j.wb.med.toFixed(0)},${j.first}\n`;});
       dl(csv,`${S.robot}_${S.action}_joints.csv`);};
     $('#dlSeries').onclick=()=>{
-      const ts=[];for(let i=0;i<200;i++)ts.push(T_MIN_H*Math.pow(T_MAX_H/T_MIN_H,i/199));
-      let csv='t_h,'+res.joints.map(j=>j.jn+'_Tw_C').join(',')+'\n';
-      for(const t of ts){csv+=t.toFixed(4)+','+res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,[t*3600])[0][0].toFixed(2)).join(',')+'\n';}
+      const ts=[];for(let i=0;i<=120;i++)ts.push(i/120*60);
+      let csv='t_min,'+res.joints.map(j=>j.jn+'_Tw_C').join(',')+'\n';
+      for(const t of ts){csv+=t.toFixed(1)+','+res.joints.map(j=>transient(j.act,j.Pw,j.Pc,res.ambient,[t*60])[0][0].toFixed(2)).join(',')+'\n';}
       dl(csv,`${S.robot}_${S.action}_temps.csv`);};
     $('#dlCycle').onclick=()=>{
       let csv='t_s,'+res.joints.map(j=>j.jn+'_tau_Nm').join(',')+'\n';
@@ -619,23 +669,22 @@ function renderTab(){
       dl(csv,`${S.robot}_${S.action}_cycle.csv`);};
   }
   if(S.tab==='Model'){
-    const sur=D.surrogate, net=sur.nets[S.robot], out=surrogate(S.robot,S.action,S.payload,S.ambient,S.t_h);
-    const sel=hotSeries(res);
+    const sur=D.surrogate, net=sur.nets[S.robot], out=surrogate(S.robot,S.action,S.payload,S.ambient,Math.max(S.t_min,0.6)/60);
     const cmp=sel.map(ji=>{const j=res.joints[ji];
       const Tw_s=out[ji*3]*150+res.ambient, life_s=Math.pow(10,out[ji*3+2]*6);
       return `<tr><td>${j.jn}</td><td>${temps[ji][0].toFixed(1)}</td><td>${Tw_s.toFixed(1)}</td><td>${fmtLife(j.wb.med)}</td><td>${fmtLife(life_s)}</td></tr>`;}).join('');
     const cal=D.anchors.calibration;
     el.innerHTML=`<h3>What is trained, on what</h3>
       <div class="prov">
-      <b>1 · Electricity → heat (measured anchor).</b> Per-joint winding→case→ambient networks descend from the 4-node model identified on <span class="src">185 h of Paderborn PMSM test-bench measurements</span> in this repo's previous stage (held-out 3.19 K MAE free-running), scaled per actuator by mass/area similarity.<br><br>
+      <b>1 · Electricity → heat (measured anchor).</b> Per-joint winding→case→ambient networks descend from the 4-node model identified on <span class="src">185 h of Paderborn PMSM test-bench measurements</span> (held-out 3.19 K MAE free-running), scaled per actuator by mass/area similarity.<br><br>
       <b>2 · Load → failure (manufacturer + measured anchors).</b> ${R.kind==='humanoid'?'Planetary-gear pitting slope (ISO 6336-derived)':'<span class="src">Nabtesco RV</span> and <span class="src">Harmonic Drive</span> catalog life equations'}, <span class="src">ISO 281</span> bearings, <span class="src">IEC 60034</span> winding Arrhenius. Scatter: Weibull β = ${D.anchors.femto.weibull.shape_beta}, <span class="src">fitted on 17 FEMTO-ST PRONOSTIA bearings physically run to failure</span>.<br><br>
       <b>3 · Electrical totals.</b> ${R.kind==='humanoid'
         ?(S.robot==='unitree_g1'
-          ?`G1 duty average pinned to the <span class="src">battery/runtime anchor</span> (9000 mAh ≈ 430 Wh / ~2 h ⇒ ~215 W); the ESTIMATED QDD copper coefficient is scaled once by ${cal.unitree_g1_copper_cal.toFixed(2)}× to meet it (recorded). Joint torque limits, ranges and masses come from <span class="src">Unitree's official URDF</span> (g1_23dof).`
-          :`X2 duty average pinned to the <span class="src">battery/runtime anchor</span> (500 Wh / ~2 h ⇒ ~250 W, datasheet); copper coefficient scaled once by ${cal.agibot_x2_copper_cal.toFixed(2)}× to meet it (recorded). Leg actuator classes come from <span class="src">AgiBot's open-source X1 URDF</span> (same PowerFlow family), capped at the X2's published 120 N·m peak; geometry and mass split are a documented G1-proportion proxy — AgiBot publishes no X2 URDF.`)
-        :`FANUC duty average pinned to the <span class="src">datasheet 1 kW</span>; the controller overhead is the solved unknown (${cal.fanuc_overhead_W.toFixed(0)} W, recorded). Axis specs from the <span class="src">FANUC datasheet</span>.`}<br><br>
-      <b>4 · Neural surrogate</b> (${net.n_params.toLocaleString()} params, ${net.arch.join('→')}): trained locally on domain-randomised physics rollouts. Held-out (payload 18–30 kg, ambient >38 °C — never trained on): winding MAE <b>${net.metrics.heldout_winding_mae_K} K</b>, life error <b>~${net.metrics.heldout_life_typical_pct_err}%</b>. <span class="est">Distillation error only — it cannot prove the physics; the anchors above do that work.</span><br><br>
-      <b>Honest gaps.</b> <span class="est">ESTIMATED (bracketed, unfitted)</span>: ${R.kind==='humanoid'?(S.robot==='unitree_g1'?'QDD motor constants, thermal resistances, gear-life reference (5000 h [1500–15000]) — Unitree publishes none of them':'X2 arm joint classes, payload rating, geometry/mass split (proxied), gear-life reference — AgiBot publishes only headline specs'):'FANUC per-joint motor ratings and mass split'}; duty-cycle cadences. No public run-to-failure dataset exists for either robot — the failure side is manufacturer-curve-anchored engineering prediction with measured scatter.</div>
+          ?`G1 duty average pinned to the <span class="src">battery/runtime anchor</span> (9000 mAh ≈ 430 Wh / ~2 h ⇒ ~215 W); the ESTIMATED QDD copper coefficient is scaled once by ${cal.unitree_g1_copper_cal.toFixed(2)}× to meet it (recorded). Joint limits, masses and motor positions come from <span class="src">Unitree's official URDF</span>.`
+          :`X2 duty average pinned to the <span class="src">battery/runtime anchor</span> (500 Wh / ~2 h ⇒ ~250 W, datasheet); copper coefficient scaled once by ${cal.agibot_x2_copper_cal.toFixed(2)}× (recorded). Leg classes and motor positions from <span class="src">AgiBot's open-source X1 URDF</span>, capped at the X2's published 120 N·m peak; arms and mass split are documented proxies — AgiBot publishes no X2 URDF.`)
+        :`FANUC duty average pinned to the <span class="src">datasheet 1 kW</span>; controller overhead is the solved unknown (${cal.fanuc_overhead_W.toFixed(0)} W, recorded). Axis specs from the <span class="src">FANUC datasheet</span>.`}<br><br>
+      <b>4 · Neural surrogate</b> (${net.n_params.toLocaleString()} params, ${net.arch.join('→')}): trained locally on domain-randomised physics rollouts. Held-out (payload 18–30 kg, ambient >38 °C): winding MAE <b>${net.metrics.heldout_winding_mae_K} K</b>, life error <b>~${net.metrics.heldout_life_typical_pct_err}%</b>. <span class="est">Distillation error only — the anchors above do the truth-tracking.</span>${S.k!==1?' <span class="est">Surrogate compares at drive current ×1.00; physics columns include your ×'+S.k.toFixed(2)+' setting.</span>':''}<br><br>
+      <b>Honest gaps.</b> <span class="est">ESTIMATED (bracketed, unfitted)</span>: ${R.kind==='humanoid'?(S.robot==='unitree_g1'?'QDD motor constants, thermal resistances, gear-life reference (5000 h [1500–15000])':'X2 arm joint classes, payload rating, mass split, gear-life reference'):'FANUC per-joint motor ratings and mass split'}; duty cadences. No public run-to-failure dataset exists for any of these robots.</div>
       <h3>Physics vs surrogate — current setting, six hottest joints</h3>
       <table><tr><th>Joint</th><th>T winding, physics</th><th>T winding, surrogate</th><th>Median life, physics</th><th>Median life, surrogate</th></tr>${cmp}</table>`;
   }
@@ -644,84 +693,83 @@ function renderTab(){
       ['Class','compact humanoid, PowerFlow-family QDD joints'],
       ['Height / mass','1.30 m / 33.8 kg (datasheet)'],
       ['DOF','28 datasheet; 23 load-bearing joints modeled (head/neck omitted — no structural load)'],
-      ['Joint classes','knee & hip 120 N·m (X2 published peak) · hip yaw & waist 50 · ankle 80 (X1 URDF proxy) · arms ~20 est.'],
+      ['Joint classes','knee & hip 120 N·m (X2 published peak) · hip yaw & waist 50 · ankle 80 (X1 URDF) · arms ~20 est.'],
+      ['Leg chain','hip z−0.01 → knee z−0.28 → ankle z−0.585, 0.184 m hip track (X1 URDF FK)'],
       ['Arm payload','~2 kg (ESTIMATED [1–3]; unpublished)'],
       ['Battery','500 Wh swappable, ~2 h runtime → ~250 W average (model anchor)'],
-      ['Geometry','G1 measured chain scaled by height ratio (proxy — no public X2 URDF)'],
-      ['Payload mapping','factory kg ÷ 12 × 2 — same relative duty as the FANUC'],
-      ['Duty model','standing manipulation: crouch + weight-shift legs, waist slew, two-handed carry'],
+      ['Payload mapping','factory kg ÷ 12 × 2'],
     ]:S.robot==='unitree_g1'?[
       ['Class','humanoid, 23 DOF, quasi-direct-drive planetary joints'],
       ['Height / mass','1.32 m / ~35 kg (URDF links sum 34.1 kg)'],
       ['Joint torque limits','knee 139 · hip & waist 88 · ankle 35 · arm 25 N·m (official URDF)'],
-      ['Joint speed limits','20–37 rad/s by group (official URDF)'],
+      ['Motor layout','hip yaw 46% down the thigh · shoulder yaw 59% down the upper arm · ankle pitch/roll co-axial (URDF FK)'],
       ['Arm payload','3 kg max (datasheet)'],
       ['Battery','9000 mAh ≈ 430 Wh, ~2 h runtime → ~215 W average (model anchor)'],
-      ['Segments','thigh 0.30 · shin 0.30 · torso 0.29 · upper arm 0.20 · forearm+hand 0.22 m (URDF)'],
-      ['Payload mapping','factory kg ÷ 12 × 3 — same relative duty as the FANUC'],
-      ['Duty model','standing manipulation: crouch + weight-shift legs, waist slew, two-handed carry'],
+      ['Payload mapping','factory kg ÷ 12 × 3'],
     ]:[
       ['Class','6-axis industrial handling robot, R-30iB Plus'],
       ['Payload / reach','12 kg / 1441 mm (datasheet)'],
       ['Repeatability','±0.02 mm (datasheet)'],
       ['Mass','145 kg (datasheet)'],
       ['Axis speeds J1–J6','260 / 240 / 260 / 430 / 450 / 720 °/s (datasheet)'],
-      ['Axis ranges J1–J6','340 / 235 / 455 / 380 / 360 / 900 ° (datasheet)'],
       ['Wrist moments J4–J6','26 / 26 / 11 N·m allowable (datasheet)'],
+      ['Motor layout','J1 in base · J2 at shoulder · J3 at elbow · J4 at forearm root (0.20 m past elbow) · J5 wrist · J6 flange (URDF frames)'],
       ['Average power','1 kW (datasheet — model anchor)'],
-      ['Reducers','J1–J3 RV cycloidal class, J4–J6 wrist precision class'],
-      ['Kinematic proxy','ROS-Industrial M-10iA URDF (1420 vs 1441 mm reach, −1.5%)'],
+      ['Supply','480 V 3-phase'],
     ];
     el.innerHTML='<h3>'+R.name+'</h3><table>'+specs.map(([k,v])=>`<tr><td style="color:var(--muted)">${k}</td><td style="text-align:left">${v}</td></tr>`).join('')+'</table>'+
-    `<div class="note">Every number's provenance class (measured URDF / datasheet / catalog law / estimated + range) is recorded in params/robots/*.yaml and enforced at load time.</div>`;
+    `<div class="note">Every number's provenance class (measured URDF / datasheet / catalog law / proxy / estimated + range) is recorded in params/robots/*.yaml and enforced at load time.</div>`;
   }
 }
 
-/* ---------------- alerts + payload ---------------- */
-function renderAlerts(){
-  const el=$('#alerts');const msgs=[];
-  for(const j of CACHE.joints){
-    const d=damageAt(j,S.t_h);
-    if(d>=1)msgs.push(['crit',`${j.jn} dead — ${j.first} at 100% damage`]);
-    else if(j.overQ)msgs.push(['crit',`${j.jn} exceeds its ${j.act.peak_torque.toFixed(0)} N·m limit (peak ${j.peak.toFixed(0)})`]);
-    else if(j.overT)msgs.push(['warn',`${j.jn} will trip thermal protection in ${fmtDur(j.trip||0)} — not sustainable`]);
-    else if(d>=0.7)msgs.push(['warn',`${j.jn} wear warning — precision loss likely (${(d*100).toFixed(0)}% damage)`]);
-  }
-  el.innerHTML=msgs.slice(0,4).map(([c,m])=>`<div class="alert ${c}">${m}</div>`).join('')
-    +(msgs.length>4?`<div class="alert warn">+${msgs.length-4} more — see Joints</div>`:'');
-}
-function renderPayload(){
-  $('#plVal').textContent=S.payload.toFixed(1)+' kg';
-  const R=D.robots[S.robot];
-  $('#plMapped').textContent=R.payload_mode==='proportional'?
-    ('→ '+CACHE.m.toFixed(2)+' kg on the '+R.name.split(' ').pop()+' (scaled duty)'):'direct';
+/* ------------- status box (replaces on-canvas warnings) ------------- */
+function renderStatus(){
+  const res=CACHE, R=D.robots[S.robot];
   const [th,tq]=SUST;
-  const note=$('#plNote');
-  if(S.payload<=Math.min(th,tq)){
-    note.className='pl-note ok';
-    note.textContent=`Sustainable to ${th.toFixed(1)} kg thermally · torque limit ${tq.toFixed(1)} kg · rated ${R.payload_mode==='absolute'?R.payload_rated:12} kg`;}
-  else if(S.payload<=tq){note.className='pl-note warn';
-    note.textContent=`Overload — thermal limit ${th.toFixed(1)} kg; joints run hot and life is spent fast`;}
-  else{note.className='pl-note bad';
-    note.textContent=`Beyond the ${tq.toFixed(1)} kg torque limit — over-limit joints are flagged in the scope`;}
+  const I=supplyCurrent(R,res.total);
+  const lines=[];
+  lines.push(`<div class="h">Status — ${R.name} · ${D.actions[S.action].label.toLowerCase()} · ${fmtMin(S.t_min)} elapsed</div>`);
+  const plState=S.payload<=Math.min(th,tq)?'ok':(S.payload<=tq?'warn':'crit');
+  lines.push(`<div class="${plState}">Payload <span class="num">${S.payload.toFixed(1)} kg</span>${R.payload_mode==='proportional'?` → <span class="num">${res.m.toFixed(2)} kg</span> on this robot`:''} · sustainable to <span class="num">${th.toFixed(1)}</span> · torque limit <span class="num">${tq.toFixed(1)}</span> · rated <span class="num">${R.payload_mode==='absolute'?R.payload_rated:12} kg</span></div>`);
+  lines.push(`<div>Drive current <span class="num">×${S.k.toFixed(2)}</span> → draw <span class="num">${res.total.toFixed(0)} W</span> ≈ <span class="num">${I.toFixed(R.power.kind==='battery'?1:2)} A</span> ${R.power.kind==='battery'?`at ${R.power.V_bus} V · est. runtime <span class="num">${(R.power.Wh/res.total).toFixed(1)} h</span> on the ${R.power.Wh.toFixed(0)} Wh pack`:`line current at ${R.power.V_bus} V 3φ`} · joint heat <span class="num">${res.heat.toFixed(0)} W</span></div>`);
+  const warns=[];
+  for(const j of res.joints){
+    const d=damageAt(j,S.t_min);
+    if(d>=1)warns.push(`<div class="crit">${j.jn} dead — ${j.first} at 100% damage</div>`);
+    else if(j.overQ)warns.push(`<div class="crit">${j.jn} exceeds its ${j.act.peak_torque.toFixed(0)} N·m limit (peak ${j.peak.toFixed(0)})</div>`);
+    else if(j.overT)warns.push(`<div class="warn">${j.jn} trips thermal protection in ${fmtDur(j.trip||0)} — not sustainable</div>`);
+    else if(d>=0.7)warns.push(`<div class="warn">${j.jn} wear warning (${(d*100).toFixed(0)}% damage)</div>`);
+  }
+  if(warns.length)lines.push(...warns);
+  else lines.push('<div class="ok">All joints within torque and thermal limits at this duty.</div>');
+  $('#statusBox').innerHTML=lines.join('');
 }
 
-/* ---------------- main ---------------- */
+/* ------------- main ------------- */
 function update(){
-  CACHE=evaluate(S.robot,S.action,S.payload,S.ambient);
-  SUST=sustainable(S.robot,S.action,S.ambient);
+  CACHE=evaluate(S.robot,S.action,S.payload,S.ambient,S.k);
+  SUST=sustainable(S.robot,S.action,S.ambient,S.k);
+  const R=D.robots[S.robot];
   $('#lgA').textContent=S.ambient+' °C';
   $('#lgW').textContent=CACHE.joints[0].act.T_warn.toFixed(0)+'° warn';
   $('#lgC').textContent=CACHE.joints[0].act.T_crit.toFixed(0)+'° crit';
-  refreshControls();renderTabs();renderTab();renderAlerts();renderPayload();
-  $('#clock').textContent=fmtDur(S.t_h);
+  $('#plVal').textContent=S.payload.toFixed(1)+' kg';
+  $('#plMapped').textContent=R.payload_mode==='proportional'?('→ '+CACHE.m.toFixed(2)+' kg on this robot'):'direct';
+  $('#curVal').textContent='×'+S.k.toFixed(2);
+  const I=supplyCurrent(R,CACHE.total);
+  $('#curSub').textContent=`${CACHE.total.toFixed(0)} W ≈ ${I.toFixed(R.power.kind==='battery'?1:2)} A ${R.power.kind==='battery'?'@ '+R.power.V_bus+' V pack':'@ 480 V 3φ'}`;
+  $('#ambVal').textContent=S.ambient+' °C';
+  refreshControls();renderTabs();renderTab();renderStatus();
+  $('#clock').textContent=fmtMin(S.t_min);
 }
 $('#plSlider').oninput=e=>{S.payload=+e.target.value;update();};
-$('#tSlider').oninput=e=>{S.t_h=sliderToTime(+e.target.value);
-  $('#clock').textContent=fmtDur(S.t_h);renderTab();renderAlerts();};
+$('#curSlider').oninput=e=>{S.k=+e.target.value/100;update();};
+$('#ambSlider').oninput=e=>{S.ambient=+e.target.value;update();};
+$('#tSlider').oninput=e=>{S.t_min=+e.target.value;
+  $('#clock').textContent=fmtMin(S.t_min);renderTab();renderStatus();};
 document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{
-  S.t_h=+b.dataset.jump;$('#tSlider').value=timeToSlider(S.t_h);
-  $('#clock').textContent=fmtDur(S.t_h);renderTab();renderAlerts();});
+  S.t_min=+b.dataset.jump;$('#tSlider').value=S.t_min;
+  $('#clock').textContent=fmtMin(S.t_min);renderTab();renderStatus();});
 $('#playBtn').onclick=()=>{S.playing=!S.playing;$('#playBtn').textContent=S.playing?'Pause':'Play';};
 
 let lastT=0;
@@ -730,16 +778,17 @@ function loop(ts){
   if(D){
     const dy=D.robots[S.robot].duty[S.action], dt=(ts-lastT)/1000;
     animFrame=REDUCED?0:Math.floor((ts/1000%dy.cycle_s)/dy.cycle_s*dy.t.length);
-    if(S.playing){S.t_h=Math.min(T_MAX_H,S.t_h*Math.pow(1.35,dt));
-      $('#tSlider').value=timeToSlider(S.t_h);
-      $('#clock').textContent=fmtDur(S.t_h);
-      if(Math.floor(ts/500)!==Math.floor(lastT/500)){renderTab();renderAlerts();}}
+    if(S.playing){S.t_min=Math.min(60,S.t_min+dt*2);
+      if(S.t_min>=60){S.playing=false;$('#playBtn').textContent='Play';}
+      $('#tSlider').value=S.t_min;
+      $('#clock').textContent=fmtMin(S.t_min);
+      if(Math.floor(ts/400)!==Math.floor(lastT/400)){renderTab();renderStatus();}}
     drawScope();
   }
   lastT=ts;requestAnimationFrame(loop);
 }
 fetch('data.json').then(r=>r.json()).then(d=>{
-  D=d;S.t_h=sliderToTime(+$('#tSlider').value);update();requestAnimationFrame(loop);
+  D=d;update();requestAnimationFrame(loop);
   window.addEventListener('resize',()=>renderTab());
 });
 </script>

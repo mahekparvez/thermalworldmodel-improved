@@ -193,6 +193,17 @@ check("X2: left/right duty symmetric",
           for g in ("hip_pitch", "knee", "ankle_pitch", "shoulder_pitch", "elbow")))
 check("X2: total mass = datasheet 33.8 kg",
       abs(x2["masses_g1"]["total"] - 33.8) < 1e-9)
+check("X2: leg chain = X1 URDF FK (thigh 0.268, shin 0.305)",
+      abs(x2["geom"]["thigh"] - 0.268) < 1e-9 and abs(x2["geom"]["shin"] - 0.305) < 1e-9)
+
+# current-scale physics: copper heat ~ k^2 on a holding-dominated joint
+rk1 = worldmodel.evaluate("unitree_g1", "carton_pick_place", 6.0, current_scale=1.0)
+rk2 = worldmodel.evaluate("unitree_g1", "carton_pick_place", 6.0, current_scale=1.5)
+hipA = [j for j in rk1["joints"] if j["joint"] == "left_hip_pitch"][0]
+hipB = [j for j in rk2["joints"] if j["joint"] == "left_hip_pitch"][0]
+ratio = hipB["P_winding_W"] / hipA["P_winding_W"]
+check("current x1.5 => copper heat x2.25 (QDD hold)", abs(ratio - 2.25) < 0.01, f"x{ratio:.3f}")
+check("current scale drives torque flags", not hipA["over_torque"] or hipB["tau_peak_Nm"] > hipA["tau_peak_Nm"])
 
 # Paderborn anchor present and used for FANUC thermal scaling
 pad = json.load(open(os.path.join(PARAMS_DIR, "anchors", "paderborn", "identified.json")))

@@ -14,7 +14,9 @@ industrial arm):
   structural load and are omitted, stated), 6 on the FANUC; every
   load-bearing actuator covered.
 - **Inputs**: robot, action (3 factory duties), payload (continuous slider,
-  0–48 kg factory framing), ambient, elapsed duty time.
+  0–48 kg factory framing), ambient, **drive-current scale** (multiplies
+  every joint's commanded current/torque at identical motion; copper heat
+  goes with the square — gated), elapsed duty time.
 - **Outputs**: per-joint torque/speed duty, electrical power and loss split,
   temperature trajectories (exact closed form), per-mode damage, and
   time-to-failure as a **distribution** (P10 / median / 63%).

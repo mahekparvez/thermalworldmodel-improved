@@ -46,12 +46,16 @@ def _smooth_cycle(t01: np.ndarray, lo: float, hi: float, hold_frac: float = 0.25
 
 # Motion profiles per action: pose-scalar ranges chosen to represent the same
 # factory tasks as the arm robots (cadence comes from actions.yaml).
+# The three tasks are choreographed to be visibly and mechanically distinct:
+#   carton    — mid crouch to conveyor height, mid lift, moderate turn
+#   belt      — almost no crouch, big fast waist twist between two belts
+#   palletize — deep floor squat, high place lift, slow heavy turn
 PROFILES = {
-    "carton_pick_place": dict(crouch=(0.12, 0.45), lift=(0.35, 1.00), waist=0.35,
+    "carton_pick_place": dict(crouch=(0.15, 0.50), lift=(0.30, 1.00), waist=0.40,
                               hold=0.20, load_frac=(0.28, 0.72)),
-    "belt_transfer":     dict(crouch=(0.10, 0.22), lift=(0.55, 0.85), waist=0.95,
+    "belt_transfer":     dict(crouch=(0.06, 0.14), lift=(0.60, 0.80), waist=1.15,
                               hold=0.30, load_frac=(0.22, 0.70)),
-    "palletize_heavy":   dict(crouch=(0.12, 0.85), lift=(0.30, 1.10), waist=0.55,
+    "palletize_heavy":   dict(crouch=(0.10, 0.92), lift=(0.25, 1.25), waist=0.50,
                               hold=0.25, load_frac=(0.30, 0.75)),
 }
 

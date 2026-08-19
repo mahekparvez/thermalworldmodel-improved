@@ -22,6 +22,73 @@ from provenance import PARAMS_DIR, load
 OUT = os.path.join(os.path.dirname(PARAMS_DIR), "web", "data.json")
 SUB = 4  # subsample cycle grid 240 -> 60 points
 
+GEN = os.path.join(PARAMS_DIR, "generated")
+
+
+def humanoid_motor_layout(rk: str):
+    """Per-joint (segment, fraction-along-segment) from the URDF FK files —
+    where each motor module physically sits on the limb. G1: own URDF.
+    X2: legs from AgiBot's open-source X1 URDF; arms G1-proxy (no X1 arms)."""
+    g1 = json.load(open(os.path.join(GEN, "g1_joint_fk.json")))
+    x1 = json.load(open(os.path.join(GEN, "x1_joint_fk.json")))
+
+    def leg_fracs(fk, hip, knee, ankle):
+        z0, zk, za = fk[hip][2], fk[knee][2], fk[ankle][2]
+        thigh, shin = z0 - zk, zk - za
+        def f(j, seg):
+            z = fk[j][2]
+            return round((z0 - z) / thigh, 3) if seg == "thigh" else round((zk - z) / shin, 3)
+        return f
+
+    lay = {}
+    src = g1 if rk == "unitree_g1" else x1
+    knee_key = "left_knee" if rk == "unitree_g1" else "left_knee_pitch"
+    for side in ("left", "right"):
+        sk = knee_key.replace("left", side)
+        f = leg_fracs(src, f"{side}_hip_pitch", sk, f"{side}_ankle_pitch")
+        lay[f"{side}_hip_pitch"] = dict(seg="thigh", frac=0.0)
+        lay[f"{side}_hip_roll"] = dict(seg="thigh", frac=f(f"{side}_hip_roll", "thigh"))
+        lay[f"{side}_hip_yaw"] = dict(seg="thigh", frac=f(f"{side}_hip_yaw", "thigh"))
+        lay[f"{side}_knee"] = dict(seg="thigh", frac=1.0)
+        lay[f"{side}_ankle_pitch"] = dict(seg="shin", frac=1.0)
+        lay[f"{side}_ankle_roll"] = dict(seg="shin", frac=1.0, off=0.02)
+        # arms: G1 URDF for both (X1 has no arms; X2 tagged proxy)
+        z_sp, z_sr = g1[f"{side}_shoulder_pitch"][2], g1[f"{side}_shoulder_roll"][2]
+        z_sy, z_el = g1[f"{side}_shoulder_yaw"][2], g1[f"{side}_elbow"][2]
+        ua = z_sp - z_el
+        lay[f"{side}_shoulder_pitch"] = dict(seg="upperarm", frac=0.0)
+        lay[f"{side}_shoulder_roll"] = dict(seg="upperarm", frac=round((z_sp - z_sr) / ua, 3))
+        lay[f"{side}_shoulder_yaw"] = dict(seg="upperarm", frac=round((z_sp - z_sy) / ua, 3))
+        lay[f"{side}_elbow"] = dict(seg="upperarm", frac=1.0)
+        lay[f"{side}_wrist_roll"] = dict(seg="forearm", frac=0.45)
+    lay["waist_yaw"] = dict(seg="torso", frac=0.18)
+    return lay
+
+
+def motor_meta(rk: str, robot, jn: str, lay):
+    act = robot["act"][jn]
+    grp = (robot.get("groups") or {}).get(jn, jn)
+    if rk == "unitree_g1":
+        typ = f"Unitree QDD planetary module — {grp.replace('_',' ')} class, {act['peak_torque']:.0f} N·m / {act['w_max']:.0f} rad/s (official URDF)"
+    elif rk == "agibot_x2":
+        src = "X1 URDF proxy" if any(k in jn for k in ("hip", "knee", "ankle", "waist")) else "ESTIMATED class"
+        typ = f"AgiBot PowerFlow-family QDD — {grp.replace('_',' ')} class, {act['peak_torque']:.0f} N·m ({src})"
+    else:
+        red = "RV cycloidal" if act.get("reducer") == "rv" else "wrist precision (strain-wave class)"
+        typ = f"FANUC αi-series AC servo + {red} reducer — rated {act['rated_torque']:.0f} N·m (est. within datasheet anchors)"
+    if lay and jn in lay:
+        l = lay[jn]
+        pct = int(round(l["frac"] * 100))
+        seg = {"thigh": "thigh", "shin": "shin", "upperarm": "upper arm", "forearm": "forearm", "torso": "torso"}[l["seg"]]
+        side = "left " if jn.startswith("left") else "right " if jn.startswith("right") else ""
+        loc = f"{side}{seg}, {pct}% along from the joint above" if 0 < l["frac"] < 1 else               (f"at the top of the {side}{seg}" if l["frac"] == 0 else f"at the end of the {side}{seg}")
+    else:
+        loc = {"J1": "inside the base casting", "J2": "at the shoulder axis",
+               "J3": "at the elbow casting",
+               "J4": "forearm root, 0.20 m past the elbow (URDF)",
+               "J5": "at the wrist", "J6": "at the tool flange"}.get(jn, "")
+    return {"type": typ, "loc": loc}
+
 
 def export_duty(robot, action_key):
     cyc = worldmodel._cycle(robot, action_key)
@@ -66,9 +133,13 @@ def main():
     data = {"actions": action_meta, "robots": {}}
     for rk in ("unitree_g1", "agibot_x2", "fanuc_m10id12"):
         robot = robots.build(rk)
+        lay = humanoid_motor_layout(rk) if robot.get("kind") == "humanoid" else None
         r = {
             "name": robot["name"], "kind": robot.get("kind", "arm"),
             "joints": robot["joints"],
+            "layout": lay,
+            "motors": {j: motor_meta(rk, robot, j, lay) for j in robot["joints"]},
+            "power": robot["power"],
             "groups": robot.get("groups"),
             "geom": robot["geom"],
             "payload_mode": robot["payload_mode"], "payload_ref": robot["payload_ref"],

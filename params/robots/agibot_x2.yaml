@@ -63,15 +63,15 @@ joint_groups:
   wrist_roll: {joints: [left_wrist_roll, right_wrist_roll], effort_Nm: 20.0,  vel_rad_s: 12.0, source: ESTIMATED, plausible_range: [12.0, 30.0]}
 
 kinematics:
-  source: GEOMETRY_PROXY
-  note: "G1 measured chain x (1.30/1.32) height ratio"
-  thigh_m: 0.295
-  shin_m: 0.295
+  source: ACTUATOR_PROXY
+  note: "legs from AgiBot's own open-source X1 URDF chain (FK at zero pose): hip_pitch z-0.012 -> knee z-0.280 -> ankle z-0.585; arms/torso remain a G1-scaled proxy (X1 URDF has no arms)"
+  thigh_m: 0.268
+  shin_m: 0.305
   torso_m: 0.285
   upper_arm_m: 0.200
   forearm_hand_m: 0.215
-  hip_width_m: 0.127
-  pelvis_height_m: 0.59
+  hip_width_m: 0.184
+  pelvis_height_m: 0.585
 
 masses:
   # X2 datasheet total split by the G1's measured URDF proportions

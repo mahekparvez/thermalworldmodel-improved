@@ -168,12 +168,17 @@ def _time_to_trip_h(act, P_w, P_c, ambient_C):
 
 
 def evaluate(robot_key: str, action_key: str, user_payload_kg: float,
-             ambient_C: float = 25.0, t_hours: np.ndarray | None = None) -> dict:
+             ambient_C: float = 25.0, t_hours: np.ndarray | None = None,
+             current_scale: float = 1.0) -> dict:
+    """current_scale multiplies every joint's commanded current (and thus
+    torque) at identical motion — a drive derate (<1) or boost (>1) knob.
+    Copper heat scales with the square; gear/bearing damage sees the scaled
+    torque; over-torque and trip flags respond accordingly."""
     robot = robots.build(robot_key)
     cyc = _cycle(robot, action_key)
     tb, tk = _torques(robot, cyc)
     m_pay = map_payload(robot, user_payload_kg)
-    tau = tb + m_pay * tk
+    tau = (tb + m_pay * tk) * current_scale
     dt = cyc["cycle_s"] / len(cyc["t"])
     cal = get_hum_cal(robot_key) if robot.get("kind") == "humanoid" else 1.0
     powers = joint_powers(robot, cyc, tau, cal)
