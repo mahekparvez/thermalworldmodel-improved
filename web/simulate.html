@@ -1,0 +1,112 @@
+<!--
+ Copyright 2025 DeepMind Technologies Limited
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+
+ This page is DeepMind's official MuJoCo WebAssembly demo application
+ (mujoco/wasm/demo_app), hosting this project's robot scenes. Physics is
+ mj_step, rendering is MuJoCo's own mjv_updateScene pipeline. Drag to
+ orbit, scroll to zoom. Space = run/pause, Backspace = reset, C = contacts.
+-->
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>MuJoCo Simulator</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2213%22 font-size=%2213%22>&#129470;</text></svg>">
+    <style>
+      body { margin: 0; overflow: hidden; background: #26313d;
+             font: 13px system-ui, sans-serif; }
+      canvas { display: block; }
+      #button-container {
+        position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+        display: flex; gap: 10px;
+      }
+      #button-container button, #scene-picker {
+        background: rgba(255,255,255,.92); border: 1px solid #8a97a5;
+        border-radius: 4px; padding: 6px 14px; font: inherit; cursor: pointer;
+      }
+      #top-bar {
+        position: fixed; top: 14px; left: 14px; right: 14px; display: flex;
+        gap: 10px; align-items: center; color: #cfd8e0;
+      }
+      #top-bar a { color: #9fc1e8; }
+      #hint { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
+              color: rgba(207,216,224,.75); font-size: 12px; }
+      #loading { position: fixed; inset: 0; display: flex; align-items: center;
+                 justify-content: center; color: #cfd8e0; }
+    </style>
+  </head>
+  <body>
+    <div id="loading">Loading MuJoCo (official @mujoco/mujoco WebAssembly)…</div>
+    <div id="top-bar">
+      <select id="scene-picker" aria-label="Scene"></select>
+      <span>MuJoCo 3.11 · official DeepMind demo app · physics: mj_step · render: mjv_updateScene</span>
+      <span style="flex:1"></span>
+      <a href="index.html">← back to Thermal Explorer</a>
+    </div>
+    <div id="hint">Drag to orbit · scroll to zoom · Space run/pause · Backspace reset · C contacts</div>
+    <div id="button-container">
+      <button id="pause-button">Run physics</button>
+      <button id="reset-button">Reset</button>
+      <button id="contact-button">Show Contacts</button>
+      <button id="inertia-button">Show Inertia</button>
+    </div>
+    <script type="module">
+      import { startSimulator } from './vendor/sim_bundle.js';
+      const factory = window.__loadMujoco
+        ? window.__loadMujoco
+        : (await import('./vendor/mujoco.js')).default;
+      const mujoco = await factory(
+        window.__mjWasmBinary ? { wasmBinary: window.__mjWasmBinary } : undefined);
+      const D = window.__DATA
+        ? window.__DATA
+        : await (await fetch('data.json')).json();
+
+      // The trusted preexisting model, served VERBATIM: DeepMind's
+      // mujoco_menagerie unitree_g1 scene with Unitree's own meshes.
+      // All files untouched; loaded through MuJoCo's virtual file system.
+      const loadMenagerieG1 = async (mj) => {
+        const base = 'menagerie/unitree_g1/';
+        const man = await (await fetch(base + 'manifest.json')).json();
+        const vfs = new mj.MjVFS();
+        for (const inc of man.includes) {
+          vfs.addBuffer(inc, new Uint8Array(
+              await (await fetch(base + inc)).arrayBuffer()));
+        }
+        const bufs = await Promise.all(man.assets.map(async a =>
+            [a, new Uint8Array(await (await fetch(base + a)).arrayBuffer())]));
+        for (const [a, buf] of bufs) {
+          vfs.addBuffer(a, buf);
+          vfs.addBuffer(a.split('/').pop(), buf);
+        }
+        const xml = await (await fetch(base + man.xml)).text();
+        return { xml, vfs };
+      };
+
+      const scenes = window.__DATA ? {
+        // artifact build: the 35 MB mesh pack cannot ship inside the page
+        'Unitree G1 (menagerie, mesh-free)': { xml: D.robots.unitree_g1.mjcf, inertia: true },
+        'AgiBot X2 (authored MJCF)': { xml: D.robots.agibot_x2.mjcf },
+        'FANUC M-10iD/12 (authored MJCF)': { xml: D.robots.fanuc_m10id12.mjcf },
+      } : {
+        'Unitree G1 — official menagerie model (Unitree meshes)': { load: loadMenagerieG1 },
+        'AgiBot X2 (authored MJCF — no public model exists)': { xml: D.robots.agibot_x2.mjcf },
+        'FANUC M-10iD/12 (authored MJCF — no public model exists)': { xml: D.robots.fanuc_m10id12.mjcf },
+        'Unitree G1 (mesh-free re-emission, inertia view)': { xml: D.robots.unitree_g1.mjcf, inertia: true },
+      };
+      document.getElementById('loading').remove();
+      startSimulator(mujoco, scenes, Object.keys(scenes)[0]);
+    </script>
+  </body>
+</html>

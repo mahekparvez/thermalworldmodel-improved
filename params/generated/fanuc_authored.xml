@@ -4,7 +4,11 @@
   <option timestep="0.002" gravity="0 0 -9.80665">
     <flag contact="disable"/>
   </option>
+  <default>
+    <geom rgba="0.95 0.72 0.11 1"/>
+  </default>
   <worldbody>
+    <geom name="floor" type="plane" size="3 3 0.1" contype="0" conaffinity="0" rgba="0.45 0.52 0.60 1"/>
     <body name="base" pos="0 0 0">
       <geom type="cylinder" fromto="0 0 0 0 0 0.45" size="0.11" mass="55"/>
       <body name="carousel" pos="0 0 0.45">

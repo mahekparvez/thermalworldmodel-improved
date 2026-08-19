@@ -25,6 +25,10 @@
                 <joint name="left_ankle_pitch_joint" pos="0 0 0" axis="0 1 0" range="-0.87267 0.5236"/>
                 <body name="left_ankle_roll_link" pos="0 0 -0.017558" quat="1 0 0 0">
                   <inertial pos="0.026505 0 -0.016425" quat="-0.00048109183 0.72848175 -0.00061896679 0.68506476" mass="0.608" diaginertia="0.00167218 0.0016161 0.000217621"/>
+                  <geom type="sphere" pos="-0.05 0.025 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
+                  <geom type="sphere" pos="-0.05 -0.025 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
+                  <geom type="sphere" pos="0.12 0.03 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
+                  <geom type="sphere" pos="0.12 -0.03 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
                   <joint name="left_ankle_roll_joint" pos="0 0 0" axis="1 0 0" range="-0.2618 0.2618"/>
                 </body>
               </body>
@@ -49,6 +53,10 @@
                 <joint name="right_ankle_pitch_joint" pos="0 0 0" axis="0 1 0" range="-0.87267 0.5236"/>
                 <body name="right_ankle_roll_link" pos="0 0 -0.017558" quat="1 0 0 0">
                   <inertial pos="0.026505 0 -0.016425" quat="0.00048109183 0.72848175 0.00061896679 0.68506476" mass="0.608" diaginertia="0.00167218 0.0016161 0.000217621"/>
+                  <geom type="sphere" pos="-0.05 0.025 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
+                  <geom type="sphere" pos="-0.05 -0.025 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
+                  <geom type="sphere" pos="0.12 0.03 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
+                  <geom type="sphere" pos="0.12 -0.03 -0.03" quat="1 0 0 0" size="0.005" rgba="0.5 0.5 0.5 1" contype="1" conaffinity="1" mass="0"/>
                   <joint name="right_ankle_roll_joint" pos="0 0 0" axis="1 0 0" range="-0.2618 0.2618"/>
                 </body>
               </body>
@@ -67,9 +75,11 @@
             <joint name="waist_pitch_joint" pos="0 0 0" axis="0 1 0" range="-0.52 0.52"/>
             <body name="left_shoulder_pitch_link" pos="0.0039563 0.10022 0.24778" quat="0.99026414 0.13920102 1.3872202e-05 -9.8686814e-05">
               <inertial pos="0 0.035892 -0.011628" quat="0.65415192 0.013045798 -0.32626696 0.68224991" mass="0.718" diaginertia="0.000465864 0.000432842 0.000406394"/>
+              <geom type="cylinder" pos="0 0.04 -0.01" quat="0.70710678 0 0.70710678 0" size="0.03 0.025" rgba="0.69999999 0.69999999 0.69999999 1" contype="1" conaffinity="1" mass="0"/>
               <joint name="left_shoulder_pitch_joint" pos="0 0 0" axis="0 1 0" range="-3.0892 2.6704"/>
               <body name="left_shoulder_roll_link" pos="0 0.038 -0.013831" quat="0.99026822 -0.13917203 0 0">
                 <inertial pos="-0.000227 0.00727 -0.063243" quat="0.70125603 -0.019622301 -0.0071031703 0.71260403" mass="0.643" diaginertia="0.000691311 0.000618011 0.000388977"/>
+                <geom type="cylinder" pos="-0.004 0.006 -0.053" quat="1 0 0 0" size="0.03 0.015" rgba="0.69999999 0.69999999 0.69999999 1" contype="1" conaffinity="1" mass="0"/>
                 <joint name="left_shoulder_roll_joint" pos="0 0 0" axis="1 0 0" range="-1.5882 2.2515"/>
                 <body name="left_shoulder_yaw_link" pos="0 0.00624 -0.1032" quat="1 0 0 0">
                   <inertial pos="0.010773 -0.002949 -0.072009" quat="0.71687871 -0.096482862 -0.067994173 0.68713373" mass="0.734" diaginertia="0.00106187 0.00103217 0.000400661"/>
@@ -95,9 +105,11 @@
             </body>
             <body name="right_shoulder_pitch_link" pos="0.0039563 -0.10021 0.24778" quat="0.99026414 -0.13920102 1.3872202e-05 9.8686814e-05">
               <inertial pos="0 -0.035892 -0.011628" quat="0.68224991 -0.32626696 0.013045798 0.65415192" mass="0.718" diaginertia="0.000465864 0.000432842 0.000406394"/>
+              <geom type="cylinder" pos="0 -0.04 -0.01" quat="0.70710678 0 0.70710678 0" size="0.03 0.025" rgba="0.69999999 0.69999999 0.69999999 1" contype="1" conaffinity="1" mass="0"/>
               <joint name="right_shoulder_pitch_joint" pos="0 0 0" axis="0 1 0" range="-3.0892 2.6704"/>
               <body name="right_shoulder_roll_link" pos="0 -0.038 -0.013831" quat="0.99026822 0.13917203 0 0">
                 <inertial pos="-0.000227 -0.00727 -0.063243" quat="0.71260403 -0.0071031703 -0.019622301 0.70125603" mass="0.643" diaginertia="0.000691311 0.000618011 0.000388977"/>
+                <geom type="cylinder" pos="-0.004 -0.006 -0.053" quat="1 0 0 0" size="0.03 0.015" rgba="0.69999999 0.69999999 0.69999999 1" contype="1" conaffinity="1" mass="0"/>
                 <joint name="right_shoulder_roll_joint" pos="0 0 0" axis="1 0 0" range="-2.2515 1.5882"/>
                 <body name="right_shoulder_yaw_link" pos="0 -0.00624 -0.1032" quat="1 0 0 0">
                   <inertial pos="0.010773 0.002949 -0.072009" quat="0.68713373 -0.067994173 -0.096482862 0.71687871" mass="0.734" diaginertia="0.00106187 0.00103217 0.000400661"/>

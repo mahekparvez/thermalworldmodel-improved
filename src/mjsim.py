@@ -157,17 +157,19 @@ def build_x2_xml():
   <compiler angle="radian"/>
   <option timestep="0.002"/>
   <default>
-    <geom contype="0" conaffinity="0"/>
+    <geom contype="0" conaffinity="0" rgba="0.85 0.87 0.89 1"/>
     <joint damping="2.0" armature="0.05"/>
   </default>
   <worldbody>
-    <geom name="floor" type="plane" size="3 3 0.1" contype="1" conaffinity="1"/>
+    <geom name="floor" type="plane" size="3 3 0.1" contype="1" conaffinity="1" rgba="0.45 0.52 0.60 1"/>
     <body name="pelvis" pos="0 0 {pelvis_h+0.02}">
       <freejoint name="floating_base_joint"/>
       <geom type="box" size="0.10 {hipw/2+0.05} 0.05" mass="{m_torso*0.3:.3f}"/>
       <body name="torso" pos="0 0 0.05">
         <joint name="waist_yaw" axis="0 0 1" range="-2.6 2.6"/>
         <geom type="box" pos="0 0 {torso/2}" size="0.11 0.13 {torso/2}" mass="{m_torso*0.7:.3f}"/>
+        <geom type="sphere" pos="0 0 {torso+0.09}" size="0.088" mass="0" rgba="0.92 0.94 0.96 1"/>
+        <geom type="capsule" fromto="0 0 {torso} 0 0 {torso+0.04}" size="0.035" mass="0"/>
         {arms}
       </body>
       {legs}
@@ -186,7 +188,11 @@ def build_fanuc_xml():
   <option timestep="0.002" gravity="0 0 -9.80665">
     <flag contact="disable"/>
   </option>
+  <default>
+    <geom rgba="0.95 0.72 0.11 1"/>
+  </default>
   <worldbody>
+    <geom name="floor" type="plane" size="3 3 0.1" contype="0" conaffinity="0" rgba="0.45 0.52 0.60 1"/>
     <body name="base" pos="0 0 0">
       <geom type="cylinder" fromto="0 0 0 0 0 {g['base_h']}" size="0.11" mass="55"/>
       <body name="carousel" pos="0 0 {g['base_h']}">

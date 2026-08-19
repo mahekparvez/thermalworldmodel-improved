@@ -73,6 +73,21 @@ make its shoulders the bottleneck at every duty — a genuinely different
 failure signature, driven by the actuator classes, not assumed. Overload
 collapses life exactly as the T^(10/3)-class laws price it.
 
+## The MuJoCo Simulator page
+
+The console's **"▶ Run in MuJoCo Simulator"** button opens `web/simulate.html`
+— DeepMind's **official MuJoCo WebAssembly demo application**
+(`mujoco/wasm/demo_app`, Apache-2.0), hosted as-is with this project's robot
+scenes. Nothing hand-drawn: physics is `mj_step`, rendering is MuJoCo's own
+`mjv_updateScene` pipeline, and the levers are MuJoCo's own — run/pause,
+reset, contact-point and inertia visualization, orbit camera. The Unitree G1
+scene is the **verbatim `mujoco_menagerie` model with Unitree's official
+meshes** (`web/menagerie/unitree_g1/`, untouched, BSD-3-Clause); the X2 and
+FANUC scenes are this project's authored MJCFs, labeled as such — no public
+MuJoCo model exists for either. Two small documented fixes were applied to
+the demo app (transcribed to JS in `web/sim_app_src.js`): mesh rendering
+from the model's own compiled buffers, and geom-identity mesh mapping.
+
 ## Run it
 
 ```bash

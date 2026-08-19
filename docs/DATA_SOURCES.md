@@ -102,6 +102,12 @@ Torque/speed duties are computed by MuJoCo 3.11 inverse dynamics, cached in
   (~1e-13 N) and payload-affinity residual (exactly 0 — rigid-body
   dynamics is affine in an attached point mass, and the pipeline exploits
   it: τ(t) = τ_base + m·τ_perkg).
+- **Official simulator page** (`web/simulate.html`): DeepMind's own
+  `mujoco/wasm/demo_app` (Apache-2.0), hosted with this project's scenes.
+  The G1 scene is the verbatim `mujoco_menagerie/unitree_g1` model —
+  `g1.xml`, `scene.xml` and all 51 STL meshes copied untouched into
+  `web/menagerie/unitree_g1/` (BSD-3-Clause, meshes © Unitree Robotics) —
+  loaded through MuJoCo's virtual file system and stepped with `mj_step`.
 - **Live in-browser engine**: the web console runs MuJoCo itself —
   DeepMind's official [`@mujoco/mujoco`](https://www.npmjs.com/package/@mujoco/mujoco)
   3.11.0 WebAssembly bindings (vendored in `web/vendor/`) — loading a

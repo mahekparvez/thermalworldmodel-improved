@@ -36,11 +36,25 @@ def main():
     def bname(b):
         return mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b)
 
+    GEOM_NAMES = {2: "sphere", 3: "capsule", 4: "ellipsoid", 5: "cylinder", 6: "box"}
+
     def emit(b, ind):
         p = "  " * ind
         lines = [f'{p}<body name="{bname(b)}" pos="{fmt(m.body_pos[b])}" quat="{fmt(m.body_quat[b])}">']
         lines.append(f'{p}  <inertial pos="{fmt(m.body_ipos[b])}" quat="{fmt(m.body_iquat[b])}" '
                      f'mass="{m.body_mass[b]:.8g}" diaginertia="{fmt(m.body_inertia[b])}"/>')
+        # menagerie's own PRIMITIVE geoms (feet spheres, torso cylinders...)
+        # verbatim; mesh geoms are omitted (meshes are not shipped)
+        nsize = {2: 1, 3: 2, 4: 3, 5: 2, 6: 3}
+        for g in range(int(m.body_geomadr[b]), int(m.body_geomadr[b]) + int(m.body_geomnum[b])):
+            ty = int(m.geom_type[g])
+            if ty not in GEOM_NAMES:
+                continue
+            size = fmt(m.geom_size[g][:nsize[ty]])
+            lines.append(f'{p}  <geom type="{GEOM_NAMES[ty]}" pos="{fmt(m.geom_pos[g])}" '
+                         f'quat="{fmt(m.geom_quat[g])}" size="{size}" '
+                         f'rgba="{fmt(m.geom_rgba[g])}" contype="{int(m.geom_contype[g])}" '
+                         f'conaffinity="{int(m.geom_conaffinity[g])}" mass="0"/>')
         for j in range(int(m.body_jntadr[b]), int(m.body_jntadr[b]) + int(m.body_jntnum[b])):
             jn = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j)
             if m.jnt_type[j] == 0:
