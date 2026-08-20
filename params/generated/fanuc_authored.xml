@@ -6,6 +6,7 @@
   </option>
   <default>
     <geom rgba="0.95 0.72 0.11 1"/>
+    <position kp="8000" dampratio="1" inheritrange="1" forcerange="-400 400"/>
   </default>
   <worldbody>
     <geom name="floor" type="plane" size="3 3 0.1" contype="0" conaffinity="0" rgba="0.45 0.52 0.60 1"/>
@@ -40,4 +41,15 @@
       </body>
     </body>
   </worldbody>
+  <actuator>
+    <position name="J1" joint="J1"/>
+    <position name="J2" joint="J2"/>
+    <position name="J3" joint="J3"/>
+    <position name="J4" joint="J4"/>
+    <position name="J5" joint="J5"/>
+    <position name="J6" joint="J6"/>
+  </actuator>
+  <keyframe><key name="nominal"
+    qpos="0 -1.05 1.35 0 -0.1 0"
+    ctrl="0 -1.05 1.35 0 -0.1 0"/></keyframe>
 </mujoco>

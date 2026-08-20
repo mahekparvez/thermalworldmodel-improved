@@ -5,6 +5,10 @@
   <default>
     <geom contype="0" conaffinity="0" rgba="0.85 0.87 0.89 1"/>
     <joint damping="2.0" armature="0.05"/>
+    <position kp="300" dampratio="1" inheritrange="1"/>
+    <default class="x2arm">
+      <position kp="60" dampratio="1" inheritrange="1"/>
+    </default>
   </default>
   <worldbody>
     <geom name="floor" type="plane" size="3 3 0.1" contype="1" conaffinity="1" rgba="0.45 0.52 0.60 1"/>
@@ -73,4 +77,30 @@
       </body>
     </body>
   </worldbody>
+  <actuator>
+    <position name="left_hip_pitch" joint="left_hip_pitch"/>
+    <position name="left_hip_roll" joint="left_hip_roll"/>
+    <position name="left_hip_yaw" joint="left_hip_yaw"/>
+    <position name="left_knee" joint="left_knee"/>
+    <position name="left_ankle_pitch" joint="left_ankle_pitch"/>
+    <position name="left_ankle_roll" joint="left_ankle_roll"/>
+    <position name="right_hip_pitch" joint="right_hip_pitch"/>
+    <position name="right_hip_roll" joint="right_hip_roll"/>
+    <position name="right_hip_yaw" joint="right_hip_yaw"/>
+    <position name="right_knee" joint="right_knee"/>
+    <position name="right_ankle_pitch" joint="right_ankle_pitch"/>
+    <position name="right_ankle_roll" joint="right_ankle_roll"/>
+    <position name="waist_yaw" joint="waist_yaw"/>
+    <position class="x2arm" name="left_shoulder_pitch" joint="left_shoulder_pitch"/>
+    <position class="x2arm" name="left_shoulder_roll" joint="left_shoulder_roll"/>
+    <position class="x2arm" name="left_shoulder_yaw" joint="left_shoulder_yaw"/>
+    <position class="x2arm" name="left_elbow" joint="left_elbow"/>
+    <position class="x2arm" name="left_wrist_roll" joint="left_wrist_roll"/>
+    <position class="x2arm" name="right_shoulder_pitch" joint="right_shoulder_pitch"/>
+    <position class="x2arm" name="right_shoulder_roll" joint="right_shoulder_roll"/>
+    <position class="x2arm" name="right_shoulder_yaw" joint="right_shoulder_yaw"/>
+    <position class="x2arm" name="right_elbow" joint="right_elbow"/>
+    <position class="x2arm" name="right_wrist_roll" joint="right_wrist_roll"/>
+  </actuator>
+  <keyframe><key name="stand" qpos="0 0 0.605 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/></keyframe>
 </mujoco>

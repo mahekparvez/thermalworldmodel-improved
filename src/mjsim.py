@@ -152,6 +152,18 @@ def build_x2_xml():
             <geom type="capsule" fromto="0 0 0 0 0 -{fh}" size="0.03" mass="{m_arm*0.45:.3f}"/>
           </body>
         </body>"""
+    leg_j = []
+    for side in ("left", "right"):
+        leg_j += [f"{side}_hip_pitch", f"{side}_hip_roll", f"{side}_hip_yaw",
+                  f"{side}_knee", f"{side}_ankle_pitch", f"{side}_ankle_roll"]
+    arm_j = []
+    for side in ("left", "right"):
+        arm_j += [f"{side}_shoulder_pitch", f"{side}_shoulder_roll",
+                  f"{side}_shoulder_yaw", f"{side}_elbow", f"{side}_wrist_roll"]
+    acts = "\n".join([f'    <position name="{j}" joint="{j}"/>' for j in leg_j + ["waist_yaw"]]
+                     + [f'    <position class="x2arm" name="{j}" joint="{j}"/>' for j in arm_j])
+    nact = len(leg_j) + 1 + len(arm_j)
+    key_q = f"0 0 {pelvis_h+0.02} 1 0 0 0 " + " ".join(["0"] * 23)
     return f"""
 <mujoco model="agibot_x2_authored">
   <compiler angle="radian"/>
@@ -159,6 +171,10 @@ def build_x2_xml():
   <default>
     <geom contype="0" conaffinity="0" rgba="0.85 0.87 0.89 1"/>
     <joint damping="2.0" armature="0.05"/>
+    <position kp="300" dampratio="1" inheritrange="1"/>
+    <default class="x2arm">
+      <position kp="60" dampratio="1" inheritrange="1"/>
+    </default>
   </default>
   <worldbody>
     <geom name="floor" type="plane" size="3 3 0.1" contype="1" conaffinity="1" rgba="0.45 0.52 0.60 1"/>
@@ -175,6 +191,10 @@ def build_x2_xml():
       {legs}
     </body>
   </worldbody>
+  <actuator>
+{acts}
+  </actuator>
+  <keyframe><key name="stand" qpos="{key_q}" ctrl="{' '.join(['0']*nact)}"/></keyframe>
 </mujoco>"""
 
 
@@ -190,6 +210,7 @@ def build_fanuc_xml():
   </option>
   <default>
     <geom rgba="0.95 0.72 0.11 1"/>
+    <position kp="8000" dampratio="1" inheritrange="1" forcerange="-400 400"/>
   </default>
   <worldbody>
     <geom name="floor" type="plane" size="3 3 0.1" contype="0" conaffinity="0" rgba="0.45 0.52 0.60 1"/>
@@ -224,6 +245,17 @@ def build_fanuc_xml():
       </body>
     </body>
   </worldbody>
+  <actuator>
+    <position name="J1" joint="J1"/>
+    <position name="J2" joint="J2"/>
+    <position name="J3" joint="J3"/>
+    <position name="J4" joint="J4"/>
+    <position name="J5" joint="J5"/>
+    <position name="J6" joint="J6"/>
+  </actuator>
+  <keyframe><key name="nominal"
+    qpos="0 {-robot['nominal_pose']['a2']} {-robot['nominal_pose']['rel3']} 0 {-robot['nominal_pose']['rel5']} 0"
+    ctrl="0 {-robot['nominal_pose']['a2']} {-robot['nominal_pose']['rel3']} 0 {-robot['nominal_pose']['rel5']} 0"/></keyframe>
 </mujoco>"""
 
 
